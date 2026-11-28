@@ -5,7 +5,7 @@ sources:
 - k8s/components/apps/storage/seaweedfs
 compiled_at: '2026-11-28'
 category: storage
-source_hash: c39857329f3ea05d
+source_hash: 01ece2a9480c42b9
 source_last_commit: '2026-11-28'
 summary: "SeaweedFS \u2014 S3-compatible object storage, run by the seaweedfs-operator"
 summary_source: derived
@@ -42,8 +42,9 @@ summary_source: derived
 > spec.volume.storageClassName on the Seaweed (unset = cluster default)
 > - PVC sizes: master 1Gi, filer 1Gi, volume 10Gi by default
 > - Pod Security: the overlay's Namespace; every pod meets `restricted`
-> - client namespaces: label each namespace that talks S3 with
-> forjate.io/object-store-client: "true" (NetworkPolicy admits port 8333 from them)
+> - network and IAM hardening (NetworkPolicy, default-deny): overlay choices, see README
+>
+> S3 requires credentials from the start (s3-config.yaml), also with no identity.
 >
 > Buckets, identities and policies are CRs the overlay declares (see README).
 
@@ -51,12 +52,12 @@ summary_source: derived
 
 ### Declared resources
 
+- `s3-config.yaml`
 - `seaweed.yaml`
-- `networkpolicy.yaml`
 
 ### Kubernetes kinds
 
-`NetworkPolicy`, `Seaweed`
+`Seaweed`, `Secret`
 
 ### Container images
 

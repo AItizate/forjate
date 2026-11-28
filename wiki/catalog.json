@@ -5395,8 +5395,8 @@
         "chrislusf/seaweedfs:4.55"
       ],
       "kinds": [
-        "NetworkPolicy",
-        "Seaweed"
+        "Seaweed",
+        "Secret"
       ],
       "composes": [],
       "remote_refs": [],

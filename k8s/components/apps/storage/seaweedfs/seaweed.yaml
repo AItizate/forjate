@@ -1,5 +1,5 @@
 # One SeaweedFS cluster in the `single` shape. The S3 endpoint for clients is
-# http://seaweedfs-s3.<namespace>.svc:8333 (plain HTTP, restricted by networkpolicy.yaml).
+# http://seaweedfs-s3.<namespace>.svc:8333 (plain HTTP, SigV4 credentials required).
 apiVersion: seaweed.seaweedfs.com/v1
 kind: Seaweed
 metadata:
@@ -73,6 +73,10 @@ spec:
     replicas: 1
     port: 8333
     iam: true
+    # Deny anonymous callers even before the first S3Identity exists.
+    configSecret:
+      name: seaweedfs-s3-config
+      key: s3.json
     podSecurityContext: *podsc
     containerSecurityContext: *ctrsc
     requests:

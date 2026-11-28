@@ -17,9 +17,17 @@ Replication is `000`: one copy, durability from the StorageClass. All pods meet 
 `restricted`. WebDAV, SFTP, the admin UI and Ingress are off. S3 is plain HTTP inside the
 cluster at `http://seaweedfs-s3.<namespace>.svc:8333`, path-style.
 
-The operator's admission webhook is off: its chart bakes the release namespace into the
-webhook certificate, and the webhook only validates the `Seaweed` spec. A bad tenant patch
-surfaces in the operator's reconcile, not at admission.
+Security, as shipped:
+
+- S3 requires SigV4 credentials from the start, also before the first `S3Identity` exists and
+  after a restart with none (`s3-config.yaml`). Kustomize does not rewrite the Secret name in
+  `spec.s3.configSecret`: with `namePrefix`/`nameSuffix`, patch both.
+- No NetworkPolicy: network and IAM hardening are overlay choices (see below).
+- The operator's ClusterRole reads and writes Secrets and creates workloads in every
+  namespace. Give it a namespace of its own.
+- The operator's admission webhook is off: its chart bakes the release namespace into the
+  webhook certificate, and the webhook only validates the `Seaweed` spec. A bad tenant patch
+  surfaces in the operator's reconcile, not at admission.
 
 Pinned 2026-11-24: chart `seaweedfs-operator` 0.1.49, operator 1.0.46, SeaweedFS 4.55.
 
@@ -40,23 +48,51 @@ resources:
   - ../../components/apps/storage/seaweedfs
 ```
 
-Then, per consumer namespace:
+Then declare the operator's CRs in the overlay
+([upstream samples](https://github.com/seaweedfs/seaweedfs-operator/tree/1.0.46/config/samples)):
 
-1. Label the namespace `forjate.io/object-store-client: "true"`. The NetworkPolicy admits port
-   8333 only from labelled namespaces; master, volume and filer ports stay closed to everyone
-   outside the component's namespace.
-2. Declare the operator's CRs in the overlay
-   ([upstream samples](https://github.com/seaweedfs/seaweedfs-operator/tree/1.0.46/config/samples)):
-   - a `ResourceReferenceGrant` in the component's namespace, once per cluster, so CRs in
-     other namespaces can reference the `Seaweed`. Without it they stay `Pending`;
-   - a `Bucket`;
-   - an `S3Identity` and its `S3Credentials`. The operator generates the key pair and writes it
-     to a Secret in the consumer's namespace. Set `accessKeyField: AWS_ACCESS_KEY_ID` and
-     `secretKeyField: AWS_SECRET_ACCESS_KEY` so SDKs read it through `envFrom`;
-   - an `S3Policy` scoped to the bucket and its `S3PolicyBinding`. Other buckets are denied.
+- a `ResourceReferenceGrant` in the component's namespace, once per cluster, so CRs in
+  other namespaces can reference the `Seaweed`. Without it they stay `Pending`;
+- a `Bucket`;
+- an `S3Identity` and its `S3Credentials`. The operator generates the key pair and writes it
+  to a Secret in the consumer's namespace. Set `accessKeyField: AWS_ACCESS_KEY_ID` and
+  `secretKeyField: AWS_SECRET_ACCESS_KEY` so SDKs read it through `envFrom`;
+- an `S3Policy` scoped to the bucket and its `S3PolicyBinding`. Other buckets are denied.
 
-   Annotate them with `argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true`, so the
-   first sync does not fail before the CRDs exist. A use case with this wiring is #78.
+Annotate them with `argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true`, so the
+first sync does not fail before the CRDs exist. A use case with this wiring is #78.
+
+## Optional: NetworkPolicy (overlay)
+
+The component ships none. An overlay that wants one can admit S3 from labelled client
+namespaces and keep the internal ports to the cluster's own pods and the operator:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: seaweedfs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: seaweedfs
+      app.kubernetes.io/managed-by: seaweedfs-operator
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              forjate.io/object-store-client: "true"
+      ports:
+        - {protocol: TCP, port: 8333}
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/name, operator: In, values: [seaweedfs, seaweedfs-operator]}
+```
+
+The selector avoids `app.kubernetes.io/instance`, which follows the `Seaweed` name and breaks
+under `namePrefix`. A default-deny or egress policy is also an overlay choice.
 
 ## What to patch
 

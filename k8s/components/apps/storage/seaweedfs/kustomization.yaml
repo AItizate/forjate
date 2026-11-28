@@ -26,14 +26,15 @@ kind: Kustomization
 #     spec.volume.storageClassName on the Seaweed (unset = cluster default)
 #   - PVC sizes: master 1Gi, filer 1Gi, volume 10Gi by default
 #   - Pod Security: the overlay's Namespace; every pod meets `restricted`
-#   - client namespaces: label each namespace that talks S3 with
-#     forjate.io/object-store-client: "true" (NetworkPolicy admits port 8333 from them)
+#   - network and IAM hardening (NetworkPolicy, default-deny): overlay choices, see README
+#
+# S3 requires credentials from the start (s3-config.yaml), also with no identity.
 #
 # Buckets, identities and policies are CRs the overlay declares (see README).
 
 resources:
+  - s3-config.yaml
   - seaweed.yaml
-  - networkpolicy.yaml
 
 helmCharts:
   - name: seaweedfs-operator

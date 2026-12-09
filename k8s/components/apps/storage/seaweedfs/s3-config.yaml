@@ -1,0 +1,14 @@
+# Deny-by-default bootstrap for the S3 gateway. Without a config file and with no
+# identity, SeaweedFS serves S3 to anonymous callers. Naming a config file turns
+# auth on even when it holds no identity; identities the operator creates through
+# the filer are merged on top. Not secret material.
+#
+# The Seaweed references this name in spec.s3.configSecret, a field Kustomize does
+# not rewrite: an overlay with namePrefix/nameSuffix must patch both.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: seaweedfs-s3-config
+type: Opaque
+stringData:
+  s3.json: '{"identities":[]}'

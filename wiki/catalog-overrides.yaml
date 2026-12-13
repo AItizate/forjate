@@ -586,6 +586,18 @@ components:
       takes: none
     data_classes: []
     licence: Apache-2.0
+  apps/networking/agentgateway:
+    stages: [crawl, walk, run]
+    capabilities: []
+    maturity: lab
+    gpu_required: none
+    ha: single
+    psa_restricted: true
+    secrets:
+      takes: env
+    data_classes: [internal, pii]
+    licence: Apache-2.0
+    notes: MCP gateway as an OAuth resource server for any OIDC issuer (JWT, per-tool CEL rules, no token passthrough). Closed default config; the overlay supplies issuer, audience, clients, roles and routes, and contract-check.sh enforces their shape. The optional Secret is the session key. Proven by usecases/mcp-gateway.
   apps/cloudflare-tunnel:
     stages: [walk, run]
     capabilities: [public-ingress]

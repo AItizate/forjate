@@ -36,7 +36,18 @@ jobs:
           python-version: '3.12'
 
       - name: Install PyYAML
-        run: python -m pip install --quiet pyyaml
+        run: python -m pip install --quiet pyyaml==6.0.3
+
+      - name: Component contract tests
+        # A component's contract-check.sh must fail closed: its tests/contract-check-test.py
+        # feeds it a valid render and open-door variants and expects each variant rejected.
+        run: |
+          set -euo pipefail
+          find k8s/components -type f -path '*/tests/contract-check-test.py' | sort | while IFS= read -r test; do
+            echo "::group::$test"
+            python "$test"
+            echo "::endgroup::"
+          done
 
       - name: Stage placeholder secrets
         # Some overlays consume real .env files at build time via Kustomize's

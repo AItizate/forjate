@@ -45,6 +45,10 @@ binds:
                     - profile
                   bearerMethodsSupported:
                     - header
+              # The MCP spec's Origin check: a state-changing request whose Origin (or Sec-Fetch-Site)
+              # is cross-site gets 403. Clients without Origin (CLIs, server-side connectors) pass;
+              # list trusted browser origins in additionalOrigins.
+              csrf: {}
               # Identity headers a client could set are not passed on: an upstream that trusts one
               # would take the caller's word for who it is.
               requestHeaderModifier:
@@ -75,6 +79,8 @@ binds:
                   # Named tools only. Never the URL fetcher (gzip-file-as-resource), get-env, or the
                   # sampling and elicitation triggers.
                   - allow: '"mcp-writer" in jwt.roles && mcp.tool.target == "everything" && mcp.tool.name in ["echo", "get-sum"]'
+                  # Test-only target (probe/): shows verify what reaches an upstream.
+                  - allow: '"mcp-writer" in jwt.roles && mcp.tool.target == "probe" && mcp.tool.name in ["headers", "egress"]'
             backends:
               - mcp:
                   prefixMode: always
@@ -82,3 +88,6 @@ binds:
                     - name: everything
                       mcp:
                         host: http://everything.mcp-upstream.svc.cluster.local:3001/mcp
+                    - name: probe
+                      mcp:
+                        host: http://probe.mcp-upstream.svc.cluster.local:8080/mcp

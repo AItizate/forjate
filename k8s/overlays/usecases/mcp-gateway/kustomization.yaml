@@ -13,6 +13,7 @@ resources:
   - gateway
   - issuer
   - everything
+  - probe
   - client
   - networkpolicies.yaml
 

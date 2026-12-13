@@ -5,6 +5,7 @@ kind: Kustomization
 namespace: uc-mcp-gateway
 
 resources:
+  - rbac.yaml
   - seed-job.yaml
   - verify-job.yaml
 

@@ -1,7 +1,8 @@
-// The test client of the mcp-gateway use case: `seed` waits until the issuer and the gateway
-// answer, `verify` proves the gateway's claims. Node standard library only. It never prints a
-// token: only status codes, tool names and check results.
-import { generateKeyPairSync, sign } from "node:crypto";
+// The test client of the mcp-gateway use case: `seed` creates the gateway's session key and waits
+// until the issuer and the gateway answer, `verify` proves the gateway's claims. Node standard
+// library only. It never prints a token or a key: only status codes, tool names and check results.
+import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 const { GATEWAY, ISSUER, MINT, UPSTREAM, AUDIENCE, RESOURCE } = process.env;
 const PROTOCOL = "2025-06-18";
@@ -40,8 +41,8 @@ const good = { aud: AUDIENCE, azp: "mcp-client", sub: "user-a" };
 
 // One MCP session: initialize, then the methods the caller asks for. Returns the HTTP status of
 // initialize and a function for later calls (null if initialize did not succeed).
-async function session(token) {
-  const auth = token ? { authorization: `Bearer ${token}` } : {};
+async function session(token, extra = {}) {
+  const auth = { ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra };
   const init = await post(
     GATEWAY,
     { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "uc-mcp-gateway", version: "1" } } },
@@ -61,6 +62,16 @@ async function session(token) {
   return { status: init.status, init, call };
 }
 
+// The text a tool answered, parsed as JSON.
+async function toolJson(token, name, extra = {}) {
+  const s = await session(token, extra);
+  if (!s.call) throw new Error(`initialize answered ${s.status}`);
+  const { status, message } = await s.call("tools/call", { name, arguments: {} });
+  const text = message?.result?.content?.[0]?.text;
+  if (!text) throw new Error(`${name} answered HTTP ${status}: ${JSON.stringify(message ?? null).slice(0, 200)}`);
+  return JSON.parse(text);
+}
+
 async function toolNames(token) {
   const s = await session(token);
   if (!s.call) return null;
@@ -78,6 +89,19 @@ async function forgedToken() {
   return `${input}.${sign("sha256", Buffer.from(input), privateKey).toString("base64url")}`;
 }
 
+// Retry fn while the network is not ready yet (see waitForNetwork).
+async function waitFor(what, fn) {
+  for (let attempt = 1; attempt <= 30; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!err.cause?.code && err.name !== "TimeoutError") throw err;
+      await sleep(2000);
+    }
+  }
+  throw new Error(`${what} never answered`);
+}
+
 // The NetworkPolicy controller admits a new pod a few seconds after it starts; until then its
 // connections are refused. Wait for the gateway and the issuer to answer at all.
 async function waitForNetwork() {
@@ -93,7 +117,30 @@ async function waitForNetwork() {
   throw new Error("the gateway or the issuer never answered");
 }
 
+// Secret agentgateway-session, created once with a random key; the gateway pod waits for it.
+async function ensureSessionKey() {
+  const sa = "/var/run/secrets/kubernetes.io/serviceaccount";
+  const ns = readFileSync(`${sa}/namespace`, "utf8").trim();
+  const api = `https://${process.env.KUBERNETES_SERVICE_HOST}:${process.env.KUBERNETES_SERVICE_PORT}/api/v1/namespaces/${ns}/secrets`;
+  const headers = { authorization: `Bearer ${readFileSync(`${sa}/token`, "utf8").trim()}`, "content-type": "application/json" };
+  const existing = await fetch(`${api}/agentgateway-session`, { headers, signal: AbortSignal.timeout(10000) });
+  if (existing.status === 200) {
+    console.log("seed: session-key Secret already exists");
+    return;
+  }
+  if (existing.status !== 404) throw new Error(`reading the session-key Secret answered ${existing.status}`);
+  const created = await fetch(api, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ apiVersion: "v1", kind: "Secret", metadata: { name: "agentgateway-session" }, type: "Opaque", stringData: { key: randomBytes(32).toString("hex") } }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (created.status !== 201) throw new Error(`creating the session-key Secret answered ${created.status}`);
+  console.log("seed: created the session-key Secret (random 32-byte key)");
+}
+
 async function seed() {
+  await waitFor("the Kubernetes API", ensureSessionKey);
   for (let attempt = 1; attempt <= 60; attempt++) {
     try {
       const jwks = await fetch(`${ISSUER}/jwks`, { signal: AbortSignal.timeout(3000) });
@@ -159,8 +206,9 @@ async function verify() {
   await check("writer: initialize 200 and tools/list holds only its named tools", async () => {
     const names = await toolNames(writer);
     expect(names !== null, "initialize failed");
-    expect(names.length === 2 && names.some((n) => n.endsWith("echo")) && names.some((n) => n.endsWith("get-sum")), `tools ${JSON.stringify(names)}`);
-    echoName = names.find((n) => n.endsWith("echo"));
+    const want = ["everything_echo", "everything_get-sum", "probe_egress", "probe_headers"];
+    expect(JSON.stringify(names) === JSON.stringify(want), `tools ${JSON.stringify(names)}`);
+    echoName = "everything_echo";
     return names.join(", ");
   });
 
@@ -180,6 +228,26 @@ async function verify() {
     const { status, message } = await s.call("tools/call", { name: echoName.replace(/echo$/, "get-sum"), arguments: { a: 1, b: 2 } });
     expect(status !== 200 || message?.error || message?.result?.isError, `get-sum answered ${JSON.stringify(message?.result ?? null).slice(0, 200)}`);
     return `get-sum: HTTP ${status}${message?.error ? `, ${message.error.message}` : ""}`;
+  });
+
+  await check("the upstream never sees the client's token or identity headers", async () => {
+    const spoofed = { cookie: "session=client", "x-forwarded-user": "someone-else", "x-forwarded-email": "someone@example.com", "x-forwarded-groups": "admins", "x-user": "someone-else" };
+    const { seen } = await toolJson(writer, "probe_headers", spoofed);
+    expect(Array.isArray(seen) && seen.length === 0, `upstream saw ${JSON.stringify(seen)}`);
+    return "none of authorization, cookie, x-forwarded-*, x-user";
+  });
+
+  await check("the upstream has no egress (DNS, Kubernetes API, public address)", async () => {
+    const reach = await toolJson(writer, "probe_egress");
+    const open = Object.entries(reach).filter(([, result]) => result !== "blocked");
+    expect(Object.keys(reach).length === 3 && open.length === 0, `reached ${JSON.stringify(reach)}`);
+    return JSON.stringify(reach);
+  });
+
+  await check("cross-site Origin: 403 even with a valid token", async () => {
+    const s = await session(writer, { origin: "https://evil.example" });
+    expect(s.status === 403, `initialize answered ${s.status}`);
+    return "403";
   });
 
   await check("wrong audience: 401", () => expectStatus({ ...good, aud: "https://other.example.com/mcp", roles: ["mcp-writer"] }, 401));

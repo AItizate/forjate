@@ -74,6 +74,7 @@ spec:
               kubernetes.io/metadata.name: mcp-upstream
       ports:
         - port: 3001
+        - port: 8080
 ---
 # Issuer: JWKS for the gateway and the clients, minting for the clients only.
 apiVersion: networking.k8s.io/v1
@@ -136,6 +137,31 @@ spec:
       ports:
         - port: 3001
 ---
+# The seed Job alone may reach the Kubernetes API (it creates the session-key Secret). After the
+# Service's DNAT the API server is the node address on 6443.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: seed-to-apiserver
+  namespace: uc-mcp-gateway
+spec:
+  podSelector:
+    matchLabels:
+      batch.kubernetes.io/job-name: mcp-gateway-seed
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
+        - port: 6443
+        - port: 443
+---
 # Upstream: in only from the gateway pod, out nothing.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -157,3 +183,4 @@ spec:
               app.kubernetes.io/name: agentgateway
       ports:
         - port: 3001
+        - port: 8080

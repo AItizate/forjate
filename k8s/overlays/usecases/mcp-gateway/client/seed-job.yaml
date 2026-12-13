@@ -1,4 +1,5 @@
-# seed phase: suspended, the runner un-suspends it in order (seed -> verify).
+# seed phase: suspended, the runner un-suspends it in order (seed -> verify). It creates the
+# gateway's session key (Secret agentgateway-session), so it alone gets an API token.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -12,7 +13,8 @@ spec:
         app.kubernetes.io/name: mcp-client
     spec:
       restartPolicy: Never
-      automountServiceAccountToken: false
+      serviceAccountName: mcp-gateway-seed
+      automountServiceAccountToken: true
       enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
@@ -26,6 +28,9 @@ spec:
           args:
             - /app/client.mjs
             - seed
+          env:
+            - name: NODE_EXTRA_CA_CERTS
+              value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
           envFrom:
             - configMapRef:
                 name: mcp-client-env

@@ -1,10 +1,10 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# agentgateway — an MCP gateway (Rust, Apache-2.0, Linux Foundation AAIF) that puts MCP
-# servers behind OAuth: it validates the JWT access tokens of any OIDC issuer, serves the
-# protected resource metadata, authorizes per target and tool, and strips the client's token
-# before calling the upstream.
+# agentgateway — MCP gateway that puts MCP servers behind OAuth, for any OIDC issuer.
+# Rust, Apache-2.0, Linux Foundation AAIF. It validates the issuer's JWT access tokens, serves
+# the protected resource metadata, authorizes per target and tool, and strips the client's
+# token before calling the upstream.
 #
 # Pinned on 2026-12-13: v1.8.1 by digest (latest release; every 2026 advisory is fixed by v1.8.0).
 #

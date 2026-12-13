@@ -1,0 +1,84 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+# The gateway of the use case: one route, /mcp, in front of server-everything. Resource server
+# only: the issuer mints the tokens, the gateway validates them (no clientId: that would turn on
+# the authorization-server proxy mode). The client's token is stripped before the upstream call.
+#
+# Inputs a tenant changes (contract-check.sh enforces their shape):
+# - issuer and JWKS: here the throwaway in-cluster issuer; a tenant's IdP is https.
+# - audiences: the value the IdP puts in `aud` for this resource. Here the resource URL (RFC 8707);
+#   some IdPs put a project or client ID there instead.
+# - the client claim and allowed clients: `azp` here; some IdPs use `client_id`.
+# - the role claim and roles: `roles` here.
+#
+# Authorization (any deny -> denied; every require must hold; then any allow):
+# - authorization: every HTTP request (also initialize and ping, which the MCP rules do not
+#   filter) needs an allowed client AND a role of this gateway.
+# - mcpAuthorization: the same client require, then allow rules that name a role, a target AND
+#   the tools. A rule without a target would also grant a same-named tool of every other target.
+#   Tools no rule allows are left out of lists.
+config:
+  adminAddr: localhost:15000
+binds:
+  - port: 3000
+    listeners:
+      - routes:
+          - name: mcp
+            matches:
+              - path:
+                  exact: /mcp
+              - path:
+                  exact: /.well-known/oauth-protected-resource/mcp
+            policies:
+              mcpAuthentication:
+                mode: strict
+                issuer: http://issuer.uc-mcp-gateway.svc.cluster.local:8080
+                jwks:
+                  url: http://issuer.uc-mcp-gateway.svc.cluster.local:8080/jwks
+                audiences:
+                  - https://mcp.example.com/mcp
+                resourceMetadata:
+                  # Explicit: behind a TLS-terminating ingress the default would be http://.
+                  resource: https://mcp.example.com/mcp
+                  # No offline_access (MCP spec SHOULD NOT); clients add it from the IdP's discovery.
+                  scopesSupported:
+                    - openid
+                    - profile
+                  bearerMethodsSupported:
+                    - header
+              # Identity headers a client could set are not passed on: an upstream that trusts one
+              # would take the caller's word for who it is.
+              requestHeaderModifier:
+                remove:
+                  - cookie
+                  - remote-user
+                  - x-auth-request-access-token
+                  - x-auth-request-email
+                  - x-auth-request-groups
+                  - x-auth-request-preferred-username
+                  - x-auth-request-user
+                  - x-email
+                  - x-forwarded-access-token
+                  - x-forwarded-email
+                  - x-forwarded-groups
+                  - x-forwarded-preferred-username
+                  - x-forwarded-user
+                  - x-remote-user
+                  - x-user
+                  - x-user-id
+              authorization:
+                rules:
+                  - require: 'jwt.azp in ["mcp-client"] && ("mcp-reader" in jwt.roles || "mcp-writer" in jwt.roles)'
+              mcpAuthorization:
+                rules:
+                  - require: 'jwt.azp in ["mcp-client"]'
+                  - allow: '"mcp-reader" in jwt.roles && mcp.tool.target == "everything" && mcp.tool.name in ["echo"]'
+                  # Named tools only. Never the URL fetcher (gzip-file-as-resource), get-env, or the
+                  # sampling and elicitation triggers.
+                  - allow: '"mcp-writer" in jwt.roles && mcp.tool.target == "everything" && mcp.tool.name in ["echo", "get-sum"]'
+            backends:
+              - mcp:
+                  prefixMode: always
+                  targets:
+                    - name: everything
+                      mcp:
+                        host: http://everything.mcp-upstream.svc.cluster.local:3001/mcp

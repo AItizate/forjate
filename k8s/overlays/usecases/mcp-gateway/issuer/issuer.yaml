@@ -1,0 +1,77 @@
+# Throwaway token issuer (issuer.mjs): JWKS on 8080 for the gateway, minting on 8081 for the test
+# Jobs only (networkpolicies.yaml). Its key lives in memory and dies with the pod.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: issuer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: issuer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: issuer
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: issuer
+          image: docker.io/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
+          args:
+            - /app/issuer.mjs
+          env:
+            - name: ISSUER
+              value: http://issuer.uc-mcp-gateway.svc.cluster.local:8080
+          ports:
+            - name: jwks
+              containerPort: 8080
+            - name: mint
+              containerPort: 8081
+          readinessProbe:
+            httpGet:
+              path: /jwks
+              port: jwks
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+      volumes:
+        - name: app
+          configMap:
+            name: issuer
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: issuer
+spec:
+  selector:
+    app.kubernetes.io/name: issuer
+  ports:
+    - name: jwks
+      port: 8080
+      targetPort: jwks
+    - name: mint
+      port: 8081
+      targetPort: mint

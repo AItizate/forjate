@@ -1,0 +1,33 @@
+# The gateway exits when it cannot load the JWKS at start (it fails closed). A tenant's IdP is
+# already up; this throwaway issuer starts together with the gateway, so wait for it first.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentgateway
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: wait-for-issuer
+          image: docker.io/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
+          command:
+            - node
+            - -e
+            - |
+              const url = "http://issuer.uc-mcp-gateway.svc.cluster.local:8080/jwks";
+              for (;;) {
+                try { if ((await fetch(url, { signal: AbortSignal.timeout(3000) })).ok) break; } catch {}
+                await new Promise((resolve) => setTimeout(resolve, 2000));
+              }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

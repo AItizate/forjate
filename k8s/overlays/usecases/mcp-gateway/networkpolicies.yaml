@@ -1,0 +1,159 @@
+# No open door. Most MCP servers take no inbound credential, so only the gateway pod may reach an
+# upstream: never admit an ingress controller's namespace into mcp-upstream "to make it work"
+# (an ingress that allows cross-namespace routes could then publish the server with no auth).
+# The upstream gets no egress at all: an MCP server can be steered by a model into fetching
+# URLs. A server that needs a SaaS API gets DNS plus public 443 only, never cluster or private
+# ranges.
+#
+# uc-mcp-gateway: deny by default; the test Jobs (app.kubernetes.io/name: mcp-client) play the
+# MCP clients a tenant would admit from its ingress controller.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: uc-mcp-gateway
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: to-dns
+  namespace: uc-mcp-gateway
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+---
+# Gateway: in from the clients on the MCP port only; out to the issuer's JWKS and the upstreams.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agentgateway
+  namespace: uc-mcp-gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: agentgateway
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mcp-client
+      ports:
+        - port: 3000
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: issuer
+      ports:
+        - port: 8080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: mcp-upstream
+      ports:
+        - port: 3001
+---
+# Issuer: JWKS for the gateway and the clients, minting for the clients only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: issuer
+  namespace: uc-mcp-gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: issuer
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: agentgateway
+      ports:
+        - port: 8080
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mcp-client
+      ports:
+        - port: 8080
+        - port: 8081
+---
+# Clients: the gateway and the issuer, and mcp-upstream too, so that the bypass check in the
+# verify Job is stopped by the upstream's own policy and not by this one.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-client
+  namespace: uc-mcp-gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-client
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: agentgateway
+      ports:
+        - port: 3000
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: issuer
+      ports:
+        - port: 8080
+        - port: 8081
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: mcp-upstream
+      ports:
+        - port: 3001
+---
+# Upstream: in only from the gateway pod, out nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: from-gateway-only
+  namespace: mcp-upstream
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: uc-mcp-gateway
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: agentgateway
+      ports:
+        - port: 3001

@@ -1,0 +1,22 @@
+# The test Jobs (client.mjs): seed waits for the issuer and the gateway, verify proves the claims.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: uc-mcp-gateway
+
+resources:
+  - seed-job.yaml
+  - verify-job.yaml
+
+configMapGenerator:
+  - name: mcp-client
+    files:
+      - client.mjs
+  - name: mcp-client-env
+    literals:
+      - GATEWAY=http://agentgateway.uc-mcp-gateway.svc.cluster.local:3000/mcp
+      - ISSUER=http://issuer.uc-mcp-gateway.svc.cluster.local:8080
+      - MINT=http://issuer.uc-mcp-gateway.svc.cluster.local:8081/mint
+      - UPSTREAM=http://everything.mcp-upstream.svc.cluster.local:3001/mcp
+      - AUDIENCE=https://mcp.example.com/mcp
+      - RESOURCE=https://mcp.example.com/mcp

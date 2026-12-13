@@ -1,0 +1,15 @@
+# uc-mcp-gateway: the gateway, the throwaway issuer and the test Jobs. mcp-upstream: the MCP
+# server, in its own namespace so its NetworkPolicy admits only the gateway.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: uc-mcp-gateway
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mcp-upstream
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

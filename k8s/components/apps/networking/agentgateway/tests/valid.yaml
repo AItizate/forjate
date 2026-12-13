@@ -11,6 +11,13 @@ spec:
     spec:
       containers:
         - name: agentgateway
+          args:
+            - -f
+            - /config/config.yaml
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
           env:
             - name: SESSION_KEY
               valueFrom:

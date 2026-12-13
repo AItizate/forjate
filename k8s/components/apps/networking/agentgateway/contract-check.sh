@@ -15,6 +15,9 @@
 # - a top-level key other than `config` and `binds` is set; a bind has keys other than `port`
 #   and `listeners`; a listener is not HTTP/HTTPS, has `tcpRoutes` or listener-level `policies`;
 #   a gateway with a listener has no route;
+# - the gateway container does not load exactly /config/config.yaml from the `config` volume
+#   (`args: [-f, /config/config.yaml]`, no `command`), or it can take config from elsewhere
+#   (`-c`, another `-f`, XDS_ADDRESS, LOCAL_XDS_PATH, CA_ADDRESS, envFrom);
 # - the admin API listens beyond localhost (config.adminAddr or ADMIN_ADDR), or `config.session`
 #   is set (a session key in a ConfigMap, or `disabled`), or SESSION_KEY does not come from a
 #   Secret that must exist (MCP session IDs are unencrypted without it);
@@ -75,6 +78,8 @@ BACKEND_KEYS = {"mcp", "policies"}
 MCP_BACKEND_KEYS = {"targets", "prefixMode", "statefulMode", "failureMode", "sseKeepAlive"}
 TARGET_KEYS = {"name", "mcp", "sse", "openapi", "policies"}
 UPSTREAM_POLICIES = {"backendAuth", "backendTLS"}
+CONFIG_ARGS = ["-f", "/config/config.yaml"]
+OTHER_CONFIG_ENV = {"XDS_ADDRESS", "LOCAL_XDS_PATH", "CA_ADDRESS"}
 
 
 def url_ok(url):
@@ -198,6 +203,22 @@ def check_route(where, route):
         errors.append(f"{where}: no MCP allow rules (an empty rule set allows everything)")
 
 
+def check_config_source(name, containers):
+    """The process must load the file this contract checks, and nothing else."""
+    for container in containers:
+        where = f"{name}/{container.get('name')}"
+        if container.get("command") or container.get("args") != CONFIG_ARGS:
+            errors.append(f"{where}: command/args are not exactly {CONFIG_ARGS}")
+        mounts = [m for m in container.get("volumeMounts") or [] if m.get("name") == "config"]
+        if [m.get("mountPath") for m in mounts] != ["/config"] or any(m.get("subPath") for m in mounts):
+            errors.append(f"{where}: volume `config` is not mounted at /config")
+        if container.get("envFrom"):
+            errors.append(f"{where}: envFrom can set config sources this contract cannot see")
+        for env in container.get("env") or []:
+            if env.get("name") in OTHER_CONFIG_ENV:
+                errors.append(f"{where}: {env['name']} loads config from outside the checked file")
+
+
 def check_session_key(name, containers):
     for container in containers:
         env = {e.get("name"): e for e in container.get("env") or [] if isinstance(e, dict)}
@@ -262,6 +283,7 @@ for deploy in docs:
         for env in container.get("env") or []:
             if env.get("name") == "ADMIN_ADDR" and not LOCAL_ADMIN.match(str(env.get("value", ""))):
                 errors.append(f"{name}: ADMIN_ADDR is not localhost")
+    check_config_source(name, containers)
     check_session_key(name, containers)
     sources = [v["configMap"]["name"] for v in spec.get("volumes") or [] if v.get("name") == "config" and "configMap" in v]
     config_map = configmaps.get((ns, sources[0])) if sources else None

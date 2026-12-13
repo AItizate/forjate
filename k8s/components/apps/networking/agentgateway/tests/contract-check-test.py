@@ -25,8 +25,12 @@ def policies(c):
     return route(c)["policies"]
 
 
+def container(d):
+    return d["spec"]["template"]["spec"]["containers"][0]
+
+
 def env(d):
-    return d["spec"]["template"]["spec"]["containers"][0]["env"]
+    return container(d)["env"]
 
 
 def set_(path, value):
@@ -86,6 +90,14 @@ CASES = [
     ("SESSION_KEY optional", None, lambda d: env(d)[0]["valueFrom"]["secretKeyRef"].update(optional=True), "required Secret"),
     ("no SESSION_KEY", None, lambda d: env(d).clear(), "required Secret"),
     ("ADMIN_ADDR on every address", None, lambda d: env(d).append({"name": "ADMIN_ADDR", "value": "0.0.0.0:15000"}), "ADMIN_ADDR"),
+    # The process loads the checked file and nothing else.
+    ("inline config with -c", None, lambda d: container(d).update(args=["-c", "binds: []"]), "command/args"),
+    ("-f to another file", None, lambda d: container(d).update(args=["-f", "/other/config.yaml"]), "command/args"),
+    ("command override", None, lambda d: container(d).update(command=["/app/agentgateway"]), "command/args"),
+    ("config volume mounted elsewhere", None, lambda d: container(d)["volumeMounts"][0].update(mountPath="/elsewhere"), "not mounted at /config"),
+    ("XDS_ADDRESS", None, lambda d: env(d).append({"name": "XDS_ADDRESS", "value": "http://xds.example.com"}), "XDS_ADDRESS"),
+    ("LOCAL_XDS_PATH", None, lambda d: env(d).append({"name": "LOCAL_XDS_PATH", "value": "/tmp/x"}), "LOCAL_XDS_PATH"),
+    ("envFrom", None, lambda d: container(d).update(envFrom=[{"configMapRef": {"name": "x"}}]), "envFrom"),
 ]
 
 

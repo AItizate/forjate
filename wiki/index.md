@@ -220,11 +220,12 @@ Concrete environments assembled from base + components.
 - [usecases-invoice-intake](overlays/usecases-invoice-intake.md) — Crawl root of invoice-intake, assembled from .builder/ by forjate:kustomize. Stages extend it: stages/walk, stages/run · 5 local references
 - [usecases-invoice-intake-stages-run](overlays/usecases-invoice-intake-stages-run.md) — run stage of invoice-intake: extends ../walk and adds what the records require for run, nothing the plan put out of scope · 4 local references
 - [usecases-invoice-intake-stages-walk](overlays/usecases-invoice-intake-stages-walk.md) — walk stage of invoice-intake: recomposes the Crawl root (base, Crawl components, the namespace child) and adds what the records require for walk, nothing the plan put out of scope · 13 local references
-- [usecases-mcp-gateway](overlays/usecases-mcp-gateway.md) — The end-to-end proof of networking/agentgateway: the component in front of one MCP server · 4 local references
+- [usecases-mcp-gateway](overlays/usecases-mcp-gateway.md) — The end-to-end proof of networking/agentgateway: the component in front of one MCP server · 5 local references
 - [usecases-mcp-gateway-client](overlays/usecases-mcp-gateway-client.md) — The test Jobs (client.mjs): seed waits for the issuer and the gateway, verify proves the claims · 0 local references
 - [usecases-mcp-gateway-everything](overlays/usecases-mcp-gateway-everything.md) — server-everything 2.4.1, built by the runner from Dockerfile (spec.build) as mcp-everything:dev · 0 local references
 - [usecases-mcp-gateway-gateway](overlays/usecases-mcp-gateway-gateway.md) — The component, placed in the use case namespace with this use case's config · 1 local reference
 - [usecases-mcp-gateway-issuer](overlays/usecases-mcp-gateway-issuer.md) — deploys `docker.io/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4` · 0 local references
+- [usecases-mcp-gateway-probe](overlays/usecases-mcp-gateway-probe.md) — Test-only upstream in mcp-upstream, under the same NetworkPolicy as the real server · 0 local references
 - [usecases-openbao-secrets](overlays/usecases-openbao-secrets.md) — ephemeral end-to-end proof of security-openbao: static unseal, raft snapshots, External Secrets store, a Kubernetes and an AppRole agent; run in CI · 2 local references
 - [usecases-openbao-secrets-openbao](overlays/usecases-openbao-secrets-openbao.md) — security-openbao with all four sub-directories, moved to namespace `openbao` the way a tenant does it · 5 local references
 - [usecases-support-copilot](overlays/usecases-support-copilot.md) — Crawl root of support-copilot, assembled from .builder/ by forjate:kustomize. Stages extend it: stages/walk, stages/run · 3 local references

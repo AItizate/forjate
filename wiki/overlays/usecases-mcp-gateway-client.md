@@ -8,7 +8,7 @@ category: usecases
 parent: overlays/usecases-mcp-gateway
 consumed_by:
 - overlays/usecases-mcp-gateway
-source_hash: 4833903c7c34d46c
+source_hash: 3f09cfcff9d92bf9
 source_last_commit: '2026-12-13'
 summary: 'The test Jobs (client.mjs): seed waits for the issuer and the gateway, verify
   proves the claims'
@@ -31,12 +31,13 @@ summary_source: derived
 
 ### Declared resources
 
+- `rbac.yaml`
 - `seed-job.yaml`
 - `verify-job.yaml`
 
 ### Kubernetes kinds
 
-`Job`
+`Job`, `Role`, `RoleBinding`, `ServiceAccount`
 
 ### Container images
 

@@ -8,7 +8,7 @@ category: usecases
 parent: overlays/usecases-mcp-gateway
 consumed_by:
 - overlays/usecases-mcp-gateway
-source_hash: 03abf1371945ab8d
+source_hash: 509d3cdd2a6cd0e4
 source_last_commit: '2026-12-13'
 summary: The component, placed in the use case namespace with this use case's config
 summary_source: derived

@@ -5,7 +5,7 @@ sources:
 - k8s/overlays/usecases/mcp-gateway
 compiled_at: '2026-12-13'
 category: usecases
-source_hash: 39c23befc7975114
+source_hash: 7dc04cc7b47b333a
 source_last_commit: '2026-12-13'
 summary: 'The end-to-end proof of networking/agentgateway: the component in front
   of one MCP server'
@@ -33,6 +33,7 @@ summary_source: derived
 - `gateway`
 - `issuer`
 - `everything`
+- `probe`
 - `client`
 - `networkpolicies.yaml`
 
@@ -45,6 +46,7 @@ summary_source: derived
 - [overlays/usecases-mcp-gateway-gateway](../overlays/usecases-mcp-gateway-gateway.md)
 - [overlays/usecases-mcp-gateway-issuer](../overlays/usecases-mcp-gateway-issuer.md)
 - [overlays/usecases-mcp-gateway-everything](../overlays/usecases-mcp-gateway-everything.md)
+- [overlays/usecases-mcp-gateway-probe](../overlays/usecases-mcp-gateway-probe.md)
 - [overlays/usecases-mcp-gateway-client](../overlays/usecases-mcp-gateway-client.md)
 
 ### Labels

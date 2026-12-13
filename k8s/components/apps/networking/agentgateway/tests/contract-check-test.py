@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Proves contract-check.sh fails closed: valid.yaml passes, and every mutation below, each a way
+agentgateway v1.8.1 accepts a config that would open a door, is rejected with the expected reason.
+CI (validate-kustomize.yml) runs it; by hand: python3 tests/contract-check-test.py. Needs PyYAML."""
+import copy
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import yaml
+
+HERE = Path(__file__).resolve().parent
+CHECK = HERE.parent / "contract-check.sh"
+BASE = [d for d in yaml.safe_load_all((HERE / "valid.yaml").read_text()) if d]
+
+TARGET = {"name": "everything", "mcp": {"host": "http://everything.mcp-upstream.svc.cluster.local:3001/mcp"}}
+
+
+def route(c):
+    return c["binds"][0]["listeners"][0]["routes"][0]
+
+
+def policies(c):
+    return route(c)["policies"]
+
+
+def env(d):
+    return d["spec"]["template"]["spec"]["containers"][0]["env"]
+
+
+def set_(path, value):
+    """A mutation that sets a nested key on the route's policies."""
+    def mutate(c):
+        node = policies(c)
+        for key in path[:-1]:
+            node = node.setdefault(key, {})
+        node[path[-1]] = value
+    return mutate
+
+
+# (name, mutation of the gateway config or None, mutation of the Deployment or None, expected text)
+CASES = [
+    # Fail closed: an unauthenticated config in every shape agentgateway serves.
+    ("route without any auth policy", lambda c: route(c).pop("policies"), None, "no mcpAuthentication"),
+    ("route without mcpAuthentication", lambda c: policies(c).pop("mcpAuthentication"), None, "no mcpAuthentication"),
+    ("top-level gateways + mcp, no binds", lambda c: (c.pop("binds"), c.update(gateways={"default": {"port": 3000}}, mcp={"targets": [TARGET]})), None, "top-level key `gateways`"),
+    ("top-level gateways + routes with empty policies", lambda c: (c.pop("binds"), c.update(gateways={"default": {"port": 3000}}, routes=[{"name": "r", "policies": {}, "backends": [{"mcp": {"targets": [TARGET]}}]}])), None, "top-level key `routes`"),
+    ("top-level ui", lambda c: c.update(ui={"gateways": ["default"]}), None, "top-level key `ui`"),
+    ("top-level llm", lambda c: c.update(llm={"models": []}), None, "top-level key `llm`"),
+    ("listener tcpRoutes to the upstream", lambda c: c["binds"][0]["listeners"][0].update(tcpRoutes=[{"backends": [{"host": "everything.mcp-upstream.svc.cluster.local:3001"}]}]), None, "listener field `tcpRoutes`"),
+    ("TCP listener", lambda c: c["binds"][0]["listeners"][0].update(protocol="TCP"), None, "is not HTTP/HTTPS"),
+    ("listener-level policies", lambda c: c["binds"][0]["listeners"][0].update(policies={"cors": {}}), None, "listener field `policies`"),
+    ("bind protocol", lambda c: c["binds"][0].update(protocol="TCP"), None, "bind field `protocol`"),
+    ("listener with no route", lambda c: c["binds"][0]["listeners"][0].update(routes=[]), None, "listeners but no route"),
+    ("non-mcp backend", lambda c: route(c)["backends"].append({"host": "everything.mcp-upstream.svc.cluster.local:3001"}), None, "not an mcp backend"),
+    ("stdio target", lambda c: route(c)["backends"][0]["mcp"]["targets"][0].update(stdio={"cmd": "sh"}), None, "target field `stdio`"),
+    # No token passthrough.
+    ("route backendAuth passthrough", set_(["backendAuth"], {"passthrough": {}}), None, "backendAuth passthrough"),
+    ("target backendAuth passthrough", lambda c: route(c)["backends"][0]["mcp"]["targets"][0].update(policies={"backendAuth": {"passthrough": {}}}), None, "backendAuth passthrough"),
+    ("jwtAuth with preserveToken", set_(["jwtAuth"], {"preserveToken": True}), None, "policy `jwtAuth`"),
+    ("transformations", set_(["transformations"], {"request": {}}), None, "policy `transformations`"),
+    ("backend-level mcpAuthorization", lambda c: route(c)["backends"][0].update(policies={"mcpAuthorization": {"rules": ["true"]}}), None, "policy `mcpAuthorization`"),
+    # Authentication shape.
+    ("permissive mode", set_(["mcpAuthentication", "mode"], "permissive"), None, "not strict"),
+    ("empty audiences", set_(["mcpAuthentication", "audiences"], []), None, "audiences empty"),
+    ("http issuer outside the cluster", set_(["mcpAuthentication", "issuer"], "http://idp.example.com"), None, "issuer is not https"),
+    ("clientId (proxy mode)", set_(["mcpAuthentication", "clientId"], "x"), None, "clientId set"),
+    ("token from a query parameter", set_(["mcpAuthentication", "authorizationLocation"], {"queryParameter": {"name": "token"}}), None, "authorizationLocation"),
+    ("validation options drop exp", set_(["mcpAuthentication", "jwtValidationOptions"], {"requiredClaims": []}), None, "drops exp"),
+    ("offline_access in PRM", set_(["mcpAuthentication", "resourceMetadata", "scopesSupported"], ["openid", "offline_access"]), None, "offline_access"),
+    ("no csrf", lambda c: policies(c).pop("csrf"), None, "no csrf"),
+    ("identity headers passed on", set_(["requestHeaderModifier", "remove"], ["cookie"]), None, "reach the upstream"),
+    # Authorization shape.
+    ("no HTTP authorization", lambda c: policies(c).pop("authorization"), None, "no HTTP authorization"),
+    ("HTTP require widened with || true", set_(["authorization", "rules"], [{"require": 'jwt.azp in ["mcp-client"] && ("mcp-reader" in jwt.roles) || true'}]), None, "no HTTP authorization"),
+    ("plain-string client rule (= allow)", lambda c: policies(c)["mcpAuthorization"]["rules"].__setitem__(0, 'jwt.azp in ["mcp-client"]'), None, "plain-string rule"),
+    ("allow rule without a target", lambda c: policies(c)["mcpAuthorization"]["rules"].__setitem__(1, {"allow": '"mcp-reader" in jwt.roles && mcp.tool.name == "echo"'}), None, "without a role and a target"),
+    ("allow rule widened with ||", lambda c: policies(c)["mcpAuthorization"]["rules"].__setitem__(1, {"allow": '"mcp-reader" in jwt.roles && mcp.tool.target == "everything" || true'}), None, "with || or !"),
+    ("no allow rules", set_(["mcpAuthorization", "rules"], [{"require": 'jwt.azp in ["mcp-client"]'}]), None, "no MCP allow rules"),
+    ("deny rule", lambda c: policies(c)["mcpAuthorization"]["rules"].append({"deny": "false"}), None, "deny rule"),
+    # Process settings.
+    ("admin on every address", lambda c: c["config"].update(adminAddr="0.0.0.0:15000"), None, "adminAddr is not localhost"),
+    ("session key in the ConfigMap", lambda c: c["config"].update(session={"key": "0" * 64}), None, "config.session set"),
+    ("session key disabled", lambda c: c["config"].update(session={"key": "disabled"}), None, "config.session set"),
+    ("SESSION_KEY optional", None, lambda d: env(d)[0]["valueFrom"]["secretKeyRef"].update(optional=True), "required Secret"),
+    ("no SESSION_KEY", None, lambda d: env(d).clear(), "required Secret"),
+    ("ADMIN_ADDR on every address", None, lambda d: env(d).append({"name": "ADMIN_ADDR", "value": "0.0.0.0:15000"}), "ADMIN_ADDR"),
+]
+
+
+def run(docs):
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml") as f:
+        yaml.safe_dump_all(docs, f)
+        f.flush()
+        result = subprocess.run([str(CHECK), f.name], capture_output=True, text=True)
+    return result.returncode, result.stdout + result.stderr
+
+
+def mutated(config_mutation, deploy_mutation):
+    docs = copy.deepcopy(BASE)
+    deploy = next(d for d in docs if d["kind"] == "Deployment")
+    config_map = next(d for d in docs if d["kind"] == "ConfigMap")
+    config = yaml.safe_load(config_map["data"]["config.yaml"])
+    if config_mutation:
+        config_mutation(config)
+    if deploy_mutation:
+        deploy_mutation(deploy)
+    config_map["data"]["config.yaml"] = yaml.safe_dump(config)
+    return docs
+
+
+failed = 0
+code, out = run(BASE)
+if code != 0:
+    print(f"FAIL valid.yaml is rejected:\n{out}")
+    failed += 1
+else:
+    print("PASS valid.yaml is accepted")
+for name, config_mutation, deploy_mutation, expected in CASES:
+    code, out = run(mutated(config_mutation, deploy_mutation))
+    if code == 1 and expected in out:
+        print(f"PASS rejected: {name}")
+    else:
+        print(f"FAIL not rejected as expected ({expected!r}): {name} (exit {code})\n{out}")
+        failed += 1
+print(f"{len(CASES) + 1 - failed}/{len(CASES) + 1} passed")
+sys.exit(1 if failed else 0)

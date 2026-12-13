@@ -1,7 +1,9 @@
 # agentgateway in standalone mode: one flat YAML config, no controller and no Gateway API CRDs.
 # The config is a hash-suffixed ConfigMap, so a config change rolls the pod instead of being
-# hot-reloaded. SESSION_KEY encrypts the MCP session IDs handed to clients; the Secret is
-# optional (without it agentgateway logs a warning and leaves the IDs unencrypted).
+# hot-reloaded. SESSION_KEY encrypts the MCP session IDs handed to clients (64 hex characters,
+# e.g. `openssl rand -hex 32`); the overlay supplies Secret agentgateway-session, and the pod
+# does not start without it. Unencrypted IDs would show the upstream's session IDs and pod
+# addresses, and agentgateway does not bind a session to the token's subject.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -37,7 +39,6 @@ spec:
                 secretKeyRef:
                   name: agentgateway-session
                   key: key
-                  optional: true
           ports:
             - name: http
               containerPort: 3000

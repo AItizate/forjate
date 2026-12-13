@@ -14,7 +14,9 @@ kind: Kustomization
 # for what contract-check.sh enforces on a rendered overlay.
 #
 # Two instances (a vetted endpoint and a trial one) come from two kustomizations with their
-# own namePrefix and config, never one gateway for both.
+# own config and either their own namespace or a namePrefix plus an instance label with
+# includeSelectors (namePrefix alone leaves the selectors overlapping); never one gateway for
+# both.
 
 resources:
   - serviceaccount.yaml

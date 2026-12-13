@@ -17,13 +17,15 @@ The identity provider mints the tokens. The gateway never acts as an authorizati
 
 | File | Content |
 |---|---|
-| `deployment.yaml` | 1 replica; uid 65532, `runAsNonRoot`, `RuntimeDefault` seccomp, drop ALL, read-only root FS, no ServiceAccount token, no Service links; requests and a memory limit; readiness on `:15021`; image pinned by digest |
-| `service.yaml` | ClusterIP, port 3000 only. Admin (`localhost:15000`), stats (`15020`) and readiness (`15021`) stay off the Service |
+| `deployment.yaml` | 1 replica; uid 65532, `runAsNonRoot`, `RuntimeDefault` seccomp, drop ALL, read-only root FS, no ServiceAccount token, no Service links; requests and a memory limit; readiness on `:15021`; image pinned by digest; `SESSION_KEY` from Secret `agentgateway-session` (required) |
+| `service.yaml` | ClusterIP, port 3000 only. Admin (`localhost:15000`), stats (`15020`) and readiness (`15021`) stay off the Service; stats and readiness still answer on the pod IP unless the namespace's NetworkPolicy denies them |
 | `serviceaccount.yaml` | `automountServiceAccountToken: false` |
 | `config.yaml` | closed default: **no listener**, so nothing answers on port 3000 until the overlay replaces it. Generated with a hash suffix, so every config change rolls the pod |
 | `contract-check.sh` | render-time contract for overlays (below) |
+| `tests/` | `contract-check-test.py` and its `valid.yaml`: proves the contract rejects every open-door variant it knows |
 
-It sets no namespace and ships no NetworkPolicy, Ingress or Secret: those are the overlay's.
+It sets no namespace and ships no NetworkPolicy, Ingress or Secret: those are the overlay's. The
+pod does not start until the overlay supplies the session-key Secret.
 
 ## What the overlay adds
 
@@ -41,7 +43,7 @@ It sets no namespace and ships no NetworkPolicy, Ingress or Secret: those are th
 
    | Input | Where in `config.yaml` | Notes |
    |---|---|---|
-   | Issuer | `mcpAuthentication.issuer` | https; it becomes the PRM's only authorization server |
+   | Issuer | `mcpAuthentication.issuer` | https; it becomes the PRM's only authorization server. The contract also accepts an in-cluster `http://*.svc.cluster.local` IdP, but plaintext JWKS can be spoofed by anything on the pod network path: prefer https there too |
    | JWKS | `mcpAuthentication.jwks.url` | the IdP's key set; agentgateway refreshes it every 15 min |
    | Audience | `mcpAuthentication.audiences` | **never empty**: agentgateway turns the audience check off when it is. The value your IdP puts in `aud` for this resource (the resource URL with RFC 8707; some IdPs put a project or client ID there) |
    | Resource | `mcpAuthentication.resourceMetadata.resource` | the explicit public `https://` URL of the route; behind a TLS-terminating ingress the default would be `http://` |
@@ -52,41 +54,76 @@ It sets no namespace and ships no NetworkPolicy, Ingress or Secret: those are th
    A complete, working example is the use case's
    [`gateway/config.yaml`](../../../../overlays/usecases/mcp-gateway/gateway/config.yaml).
 
-2. **A namespace**, and `namePrefix` when it runs more than one instance.
+2. **A namespace**, and a `namePrefix` plus an `instance` label when it runs more than one
+   instance (see Two tiers).
 3. **Exposure** (optional): any ingress, with no middleware that rewrites `401`/`403` into a
    login redirect (MCP clients need the raw `401`) and no compression on the route (it breaks
-   SSE). The MCP spec also requires a `403` for a present but invalid `Origin`; agentgateway does
-   not check it, so add that rule at the ingress, or record the deviation.
-4. **NetworkPolicies** (see below), **the MCP servers**, and the session key: a Secret
-   `agentgateway-session` with key `key` encrypts the MCP session IDs. It is optional; without it
-   the IDs are not encrypted and agentgateway logs a warning.
+   SSE). The MCP spec requires a `403` for a present but invalid `Origin`: that is the route's
+   `csrf` policy, which rejects a state-changing request whose `Origin` or `Sec-Fetch-Site` is
+   cross-site. Clients that send no `Origin` (CLIs, server-side connectors) pass; list browser
+   origins you trust in `csrf.additionalOrigins`, and test it behind your ingress (a same-host
+   `Origin` is not guaranteed to match after TLS termination).
+4. **The session key**: Secret `agentgateway-session`, key `key`, 64 hex characters
+   (`openssl rand -hex 32`), from the tenant's secret strategy. It encrypts the MCP session IDs;
+   without it they would show the upstream's session IDs and pod addresses. Sessions are not bound
+   to the token's subject, so the encryption is what keeps a session ID opaque.
+5. **NetworkPolicies** (see below) and **the MCP servers**.
 
 ### Rules that keep the door closed
 
 `contract-check.sh` enforces these on a rendered overlay. CI runs it over every target that
-carries this component's label (`validate-kustomize.yml`); run it by hand with
+carries this component's label (`validate-kustomize.yml`), and runs `tests/contract-check-test.py`;
+run it by hand with
 `kustomize build <overlay> > r.yaml && k8s/components/apps/networking/agentgateway/contract-check.sh r.yaml`.
 
-- `mcpAuthentication` on every route with a backend, `mode: strict`, a non-empty `audiences`, an
-  https issuer and JWKS (or an in-cluster `http://*.svc.cluster.local` IdP), no `clientId`,
-  `provider` or `resourceMetadata.authorizationServers` (they turn on the authorization-server
-  proxy mode), an explicit https `resource`, no `offline_access` in `scopesSupported`.
+It **fails closed**: what it does not know how to check is an error. agentgateway also serves
+traffic from `gateways`, `routes`, `mcp`, `llm`, `tcpRoutes`, `routeGroups` and `ui`; the contract
+accepts only `config` and `binds[].listeners[].routes[]` (HTTP/HTTPS listeners, no `tcpRoutes`, no
+listener-level policies), MCP backends only, and an allowlist of route policies
+(`mcpAuthentication`, `mcpAuthorization`, `authorization`, `csrf`, `cors`, header modifiers,
+`timeout`, `localRateLimit`, `backendAuth`, `backendTLS`). Extend the contract before using
+anything else.
+
+- `mcpAuthentication` on every route, `mode: strict`, a non-empty `audiences`, an https issuer and
+  JWKS (or an in-cluster `http://*.svc.cluster.local` IdP), no `clientId`, `provider` or
+  `resourceMetadata.authorizationServers` (they turn on the authorization-server proxy mode), the
+  token read from the `Authorization` header only, no `jwtValidationOptions` that drop `exp`, an
+  explicit https `resource`, no `offline_access` in `scopesSupported`.
+- No token passthrough: no `backendAuth.passthrough` on a route, backend or target, and no
+  `jwtAuth` or `transformations` (either could put the token or identity back).
+- A `csrf` policy on every route.
 - `requestHeaderModifier.remove` drops the client identity headers (`x-forwarded-user`, `-email`,
   `-groups` at least), so an upstream that trusts one cannot be fooled.
-- An HTTP `authorization` `require` on the allowed client **and** a role: it covers `initialize`
-  and `ping`, which the MCP rules do not filter.
+- HTTP `authorization` rules of exactly the form `require: jwt.<claim> in [...] && <role>` or
+  `... && (<role> || <role>)`, on the allowed client **and** a role: they cover `initialize` and
+  `ping`, which the MCP rules do not filter.
 - `mcpAuthorization`: a `require` of the exact form `jwt.<claim> in ["a", "b"]` (or `== "a"`), then
   allow rules that each name a role **and** `mcp.tool.target == "<target>"` (better: also the
   tools). A plain-string rule is an **allow**; an empty rule set allows **everything**; a rule
   without a target also grants a same-named tool of every other target. No `||` or `!` in allow
   rules, no deny rules.
-- The admin API stays on localhost.
+- The admin API stays on localhost; `SESSION_KEY` comes from a Secret that must exist, and
+  `config.session` is not set (a key in a ConfigMap is a key in git, and `disabled` turns
+  encryption off).
 
 ### Two tiers
 
 Servers you are still trying out get their own instance: a second kustomization over this
-component with `namePrefix: trial-`, its own config, its own client and role, and its own upstream
-namespace. The vetted instance's `require` must not list the trial client. One gateway process for
+component with its own config, client, role and upstream namespace. `namePrefix` alone is not
+enough: it renames objects but not labels, so two instances in one namespace would select each
+other's pods. Give each tier its own namespace, or label it with selectors included:
+
+```yaml
+namePrefix: trial-
+labels:
+  - pairs:
+      app.kubernetes.io/instance: trial
+    includeSelectors: true
+```
+
+and make each upstream namespace's NetworkPolicy select that `instance` label too, so the trial
+gateway cannot reach vetted servers. The vetted instance's `require` must not list the trial
+client. One gateway process for
 both tiers would share state, memory and connections, and a hostile server can steer the model
 inside the client anyway: load trial servers only in a client profile with no write tools.
 
@@ -100,6 +137,9 @@ Most MCP servers take no inbound credential, so the gateway must be the only way
   steered into fetching URLs). Never the cluster or private ranges.
 - Gateway namespace: default deny; ingress on port 3000 from the ingress controller (and 15020 from
   monitoring); egress to DNS, the IdP's JWKS and its own upstream namespace.
+- The upstream policy trusts a pod label in the gateway namespace: whoever can create pods there,
+  or port-forward or proxy into the upstream namespace, can bypass the gateway. Restrict who may
+  deploy into those namespaces.
 
 The use case [`mcp-gateway`](../../../../overlays/usecases/mcp-gateway/README.md) ships this set
 and proves it on k3d.

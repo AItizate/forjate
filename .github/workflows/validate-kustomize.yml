@@ -30,6 +30,14 @@ jobs:
           sudo mv kubeconform /usr/local/bin/
           kubeconform -v
 
+      # Component contract checks (contract-check.sh) parse the rendered manifest.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+
       - name: Stage placeholder secrets
         # Some overlays consume real .env files at build time via Kustomize's
         # secretGenerator (envs:). Those .env files are gitignored. We seed
@@ -61,6 +69,9 @@ jobs:
           } | sort -u > /tmp/targets.txt
           echo "Targets to build:"
           cat /tmp/targets.txt
+          find k8s/components -type f -name 'contract-check.sh' | sort > /tmp/contract-checks.txt
+          echo "Component contract checks:"
+          cat /tmp/contract-checks.txt
           echo "count=$(wc -l < /tmp/targets.txt)" >> "$GITHUB_OUTPUT"
 
       - name: Build + validate each target
@@ -87,6 +98,18 @@ jobs:
               echo "::error file=$target/kustomization.yaml::kubeconform validation failed"
               fail=1
             fi
+            # Component contracts: a component that ships contract-check.sh gets it run over
+            # every rendered target that carries its ait-component label.
+            while IFS= read -r check; do
+              component="$(grep -oE 'app\.kubernetes\.io/ait-component: [a-z0-9-]+' "$(dirname "$check")/kustomization.yaml" | head -1 | awk '{print $2}')"
+              [ -n "$component" ] || continue
+              grep -qE "app\.kubernetes\.io/ait-component: ${component}\$" /tmp/manifest.yaml || continue
+              echo "Contract: $check"
+              if ! "$check" /tmp/manifest.yaml; then
+                echo "::error file=$target/kustomization.yaml::contract check of component ${component} failed"
+                fail=1
+              fi
+            done < /tmp/contract-checks.txt
             echo "::endgroup::"
           done < /tmp/targets.txt
           exit "$fail"

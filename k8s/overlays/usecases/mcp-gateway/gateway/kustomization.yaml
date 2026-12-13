@@ -1,0 +1,17 @@
+# The component, placed in the use case namespace with this use case's config.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: uc-mcp-gateway
+
+resources:
+  - ../../../../components/apps/networking/agentgateway
+
+configMapGenerator:
+  - name: agentgateway-config
+    behavior: replace
+    files:
+      - config.yaml
+
+patches:
+  - path: wait-for-issuer.yaml

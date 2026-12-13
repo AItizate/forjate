@@ -1,0 +1,33 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# agentgateway — MCP gateway that puts MCP servers behind OAuth, for any OIDC issuer.
+# Rust, Apache-2.0, Linux Foundation AAIF. It validates the issuer's JWT access tokens, serves
+# the protected resource metadata, authorizes per target and tool, and strips the client's
+# token before calling the upstream.
+#
+# Pinned on 2026-12-13: v1.8.1 by digest (latest release; every 2026 advisory is fixed by v1.8.0).
+#
+# Closed by default: the shipped config has no listener. The overlay replaces config.yaml with
+# its own (configMapGenerator, behavior: replace) and adds everything else: namespace, exposure,
+# NetworkPolicies, the session-key Secret and the MCP servers. See README.md for the inputs and
+# for what contract-check.sh enforces on a rendered overlay.
+#
+# Two instances (a vetted endpoint and a trial one) come from two kustomizations with their
+# own config and either their own namespace or a namePrefix plus an instance label with
+# includeSelectors (namePrefix alone leaves the selectors overlapping); never one gateway for
+# both.
+
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - service.yaml
+
+configMapGenerator:
+  - name: agentgateway-config
+    files:
+      - config.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/ait-component: agentgateway

@@ -1,0 +1,32 @@
+# The seed Job creates Secret agentgateway-session (the gateway's session key) at test time, so
+# no key is ever committed. It may create Secrets and read only that one.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mcp-gateway-seed
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcp-gateway-seed
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["agentgateway-session"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-gateway-seed
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mcp-gateway-seed
+subjects:
+  - kind: ServiceAccount
+    name: mcp-gateway-seed

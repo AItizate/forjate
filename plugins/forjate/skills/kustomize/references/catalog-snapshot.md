@@ -2,7 +2,7 @@
 
 # Catalog snapshot for forjate:kustomize
 
-compiled_at: 2026-11-28
+compiled_at: 2026-12-13
 
 **This is a snapshot, not a rule.** It shows what `wiki/catalog.json` resolved for each capability on the date above. Ask by capability and property, read the catalog at run time, and expect these tables to change as the catalog grows: a capability with one option today may have two tomorrow, and a component listed here may be denied by a context pack. Name a component in a record only after resolving it; name it in prose only when it is the single option for the capability.
 
@@ -50,6 +50,7 @@ This skill consumes the whole catalog. Components whose `stages` is empty are in
 | `apps/monitoring/prometheus` | metrics | walk, run | mvp | single | none | baseline | internal | Apache-2.0 | deploys `prom/prometheus:v3.2.1` |
 | `apps/monitoring/reloader` | config-reload | walk, run | lab | unknown | none | baseline | — | Apache-2.0 | Stakater Reloader — auto-restarts Deployments/StatefulSets on Secret/ConfigMap changes |
 | `apps/n8n` | low-code-automation | crawl, walk | lab | single | none | baseline | internal, pii | Sustainable Use License | Not OSI-approved; corporate packs often restrict it. Ships its own Postgres. |
+| `apps/networking/agentgateway` | — | crawl, walk, run | lab | single | none | restricted | internal, pii | Apache-2.0 | MCP gateway as an OAuth resource server for any OIDC issuer (JWT, per-tool CEL rules, no token passthrough). Closed default config; the overlay supplies issuer, audience, clients, roles and routes, and contract-check.sh enforces their shape. The optional Secret is the session key. Proven by usecases/mcp-gateway. |
 | `apps/networking/metallb` | load-balancer | walk, run | mvp | unknown | none | privileged | — | Apache-2.0 | vendors `native?ref=v0.15.2` |
 | `apps/node-red` | low-code-automation | crawl, walk | lab | single | none | baseline | internal, pii | Apache-2.0 | Flows for devices and MQTT; pairs with mosquitto. |
 | `apps/sealed-secrets` | secrets-mechanism | walk, run | mvp | unknown | none | baseline | secret | Apache-2.0 | Encrypted SealedSecrets committed next to the overlay; the floor for secrets in git from Walk. The controller key is the single point of loss — its backup is a devops gate. |

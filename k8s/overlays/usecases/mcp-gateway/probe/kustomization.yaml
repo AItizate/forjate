@@ -1,0 +1,13 @@
+# Test-only upstream in mcp-upstream, under the same NetworkPolicy as the real server.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: mcp-upstream
+
+resources:
+  - probe.yaml
+
+configMapGenerator:
+  - name: probe
+    files:
+      - probe.mjs

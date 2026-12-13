@@ -1,7 +1,7 @@
 {
   "apiVersion": "forjate.io/v0",
   "kind": "Catalog",
-  "compiled_at": "2026-11-28",
+  "compiled_at": "2026-12-13",
   "stages": [
     "crawl",
     "walk",
@@ -4000,6 +4000,76 @@
         "placeholder_secrets": [
           "postgres-secret"
         ],
+        "config": null,
+        "ingress": null,
+        "gpu_limit": false,
+        "hostpath": false,
+        "hostpath_volumes": [],
+        "secret_mounted": true,
+        "sizing": null,
+        "extra_ports": {}
+      }
+    },
+    {
+      "path": "apps/networking/agentgateway",
+      "name": "networking-agentgateway",
+      "category": "networking",
+      "wiki": "wiki/components/networking-agentgateway.md",
+      "summary": "agentgateway — MCP gateway that puts MCP servers behind OAuth, for any OIDC issuer",
+      "images": [
+        "cr.agentgateway.dev/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
+      ],
+      "kinds": [
+        "Deployment",
+        "Service",
+        "ServiceAccount"
+      ],
+      "composes": [],
+      "remote_refs": [],
+      "consumed_by": [
+        "overlays/usecases-mcp-gateway-gateway"
+      ],
+      "parent": null,
+      "stages": [
+        "crawl",
+        "walk",
+        "run"
+      ],
+      "capabilities": [],
+      "maturity": "lab",
+      "gpu_required": "none",
+      "ha": "single",
+      "psa_restricted": true,
+      "secrets": {
+        "takes": "env"
+      },
+      "data_classes": [
+        "internal",
+        "pii"
+      ],
+      "licence": "Apache-2.0",
+      "notes": "MCP gateway as an OAuth resource server for any OIDC issuer (JWT, per-tool CEL rules, no token passthrough). Closed default config; the overlay supplies issuer, audience, clients, roles and routes, and contract-check.sh enforces their shape. The optional Secret is the session key. Proven by usecases/mcp-gateway.",
+      "curated": true,
+      "psa_level": "restricted",
+      "namespace": null,
+      "namespace_how": null,
+      "wiring": {
+        "service": "agentgateway",
+        "port": 3000,
+        "protocol": "http",
+        "label": "agentgateway",
+        "workload": {
+          "kind": "Deployment",
+          "name": "agentgateway",
+          "container": "agentgateway"
+        },
+        "secret": {
+          "name": "agentgateway-session",
+          "keys": [
+            "key"
+          ]
+        },
+        "placeholder_secrets": [],
         "config": null,
         "ingress": null,
         "gpu_limit": false,

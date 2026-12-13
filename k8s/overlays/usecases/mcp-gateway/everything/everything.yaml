@@ -1,0 +1,59 @@
+# No inbound auth of its own, like most MCP servers: only the gateway may reach it
+# (networkpolicies.yaml). It has a print-env tool, so no Service links and no Secrets in its env.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: everything
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: everything
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: everything
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: everything
+          image: mcp-everything
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3001
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: everything
+spec:
+  selector:
+    app.kubernetes.io/name: everything
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http

@@ -1,0 +1,300 @@
+#!/usr/bin/env bash
+# Contract check for a rendered overlay that uses this component: fails when a gateway config
+# could open a door. CI (validate-kustomize.yml) runs it over every rendered target that carries
+# this component's label; run it by hand with
+#
+#   kustomize build <overlay> > rendered.yaml && contract-check.sh rendered.yaml
+#
+# It fails closed: anything it does not know how to check is an error, not a pass. agentgateway
+# serves traffic from several config sections (gateways, routes, mcp, llm, tcpRoutes, ui, ...);
+# this contract accepts only `config` and `binds[].listeners[].routes[]` with MCP backends, and
+# checks every route there. Extend the contract before using another section.
+#
+# For every agentgateway Deployment in the render, it reads the ConfigMap mounted as its config
+# and fails when:
+# - a top-level key other than `config` and `binds` is set; a bind has keys other than `port`
+#   and `listeners`; a listener is not HTTP/HTTPS, has `tcpRoutes` or listener-level `policies`;
+#   a gateway with a listener has no route;
+# - the gateway container does not load exactly /config/config.yaml from the `config` volume
+#   (`args: [-f, /config/config.yaml]`, no `command`), or it can take config from elsewhere
+#   (`-c`, another `-f`, XDS_ADDRESS, LOCAL_XDS_PATH, CA_ADDRESS, envFrom);
+# - the admin API listens beyond localhost (config.adminAddr or ADMIN_ADDR), or `config.session`
+#   is set (a session key in a ConfigMap, or `disabled`), or SESSION_KEY does not come from a
+#   Secret that must exist (MCP session IDs are unencrypted without it);
+# - a route has a policy outside the allowlist below, a backend that is not `mcp`, an `stdio`
+#   target, a backend or target policy other than `backendAuth`/`backendTLS`, or `backendAuth`
+#   that passes the client's token through;
+# - a route has no mcpAuthentication, or it is not `strict`, has an empty `audiences`
+#   (agentgateway then skips the audience check), an issuer or JWKS URL that is not https (http
+#   is accepted only for an in-cluster `*.svc.cluster.local` IdP), `clientId`, `provider` or
+#   `resourceMetadata.authorizationServers` (the authorization-server proxy mode), a token read
+#   from anywhere but the Authorization header, or `jwtValidationOptions` that drop `exp`;
+# - the protected resource metadata has no explicit https `resource` or lists `offline_access`;
+# - client identity headers (x-forwarded-user/email/groups) are passed to the upstream;
+# - there is no `csrf` policy (the MCP spec's Origin check);
+# - the HTTP `authorization` rules are not exactly `require: jwt.<claim> in [...] && <role>` or
+#   `... && (<role> || <role>)` (they also cover `initialize` and `ping`, which the MCP rules do
+#   not filter);
+# - the MCP rules have no client `require` of the exact form `jwt.<claim> in ["a", "b"]` or
+#   `jwt.<claim> == "a"`, use a plain-string rule (= allow) or a deny rule, have no allow rule
+#   (an empty rule set allows everything), or an allow rule lacks a role term AND a
+#   `mcp.tool.target == "..."` term, or uses `||` or `!` (either can widen it).
+# The claim names are the overlay's: `azp` or `client_id` for the client, any claim for roles.
+# Needs python3 with PyYAML.
+set -euo pipefail
+
+[ $# -eq 1 ] && [ -f "$1" ] || { echo "usage: $0 <rendered.yaml>" >&2; exit 2; }
+
+python3 - "$1" <<'EOF'
+import re
+import sys
+
+import yaml
+
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if isinstance(d, dict)]
+errors = []
+
+STR = r'"[^"\\]+"'
+CLIENT = rf'jwt\.[A-Za-z_][A-Za-z0-9_]* (in \[({STR}, )*{STR}\]|== {STR})'
+CLIENT_ONLY = re.compile(rf"^{CLIENT}$")
+ROLE_TERM = rf'{STR} in jwt(\.[A-Za-z_][A-Za-z0-9_]*|\[{STR}\])+'
+ROLE = re.compile(ROLE_TERM)
+CLIENT_AND_ROLE = re.compile(rf"^{CLIENT} && ({ROLE_TERM}|\({ROLE_TERM}( \|\| {ROLE_TERM})*\))$")
+TARGET = re.compile(rf"mcp\.tool\.target == {STR}")
+LOCAL_ADMIN = re.compile(r"^(localhost|127\.0\.0\.1|\[::1\]):\d+$")
+IN_CLUSTER = re.compile(r"^http://[a-z0-9.-]+\.svc\.cluster\.local(:\d+)?(/|$)")
+IDENTITY_HEADERS = {"x-forwarded-user", "x-forwarded-email", "x-forwarded-groups"}
+
+TOP_KEYS = {"config", "binds"}
+BIND_KEYS = {"port", "listeners"}
+LISTENER_KEYS = {"name", "namespace", "hostname", "protocol", "tls", "routes"}
+ROUTE_KEYS = {"name", "ruleName", "namespace", "hostnames", "matches", "policies", "backends"}
+ROUTE_POLICIES = {
+    "mcpAuthentication", "mcpAuthorization", "authorization", "csrf", "cors",
+    "requestHeaderModifier", "responseHeaderModifier", "timeout", "localRateLimit",
+    "backendAuth", "backendTLS",
+}
+BACKEND_KEYS = {"mcp", "policies"}
+MCP_BACKEND_KEYS = {"targets", "prefixMode", "statefulMode", "failureMode", "sseKeepAlive"}
+TARGET_KEYS = {"name", "mcp", "sse", "openapi", "policies"}
+UPSTREAM_POLICIES = {"backendAuth", "backendTLS"}
+CONFIG_ARGS = ["-f", "/config/config.yaml"]
+OTHER_CONFIG_ENV = {"XDS_ADDRESS", "LOCAL_XDS_PATH", "CA_ADDRESS"}
+
+
+def url_ok(url):
+    url = str(url or "")
+    return url.startswith("https://") or bool(IN_CLUSTER.match(url))
+
+
+def unknown(where, what, value, allowed):
+    extra = sorted(set(value or {}) - allowed) if isinstance(value, dict) else []
+    if not isinstance(value, dict) and value is not None:
+        errors.append(f"{where}: {what} is not a mapping")
+    for key in extra:
+        errors.append(f"{where}: {what} `{key}` is not checked by this contract")
+
+
+def check_upstream_policies(where, policies):
+    unknown(where, "policy", policies, UPSTREAM_POLICIES)
+    if isinstance(policies, dict) and isinstance(policies.get("backendAuth"), dict) and "passthrough" in policies["backendAuth"]:
+        errors.append(f"{where}: backendAuth passthrough sends the client's token to the upstream")
+
+
+def check_authn(where, authn):
+    if authn.get("mode") != "strict":
+        errors.append(f"{where}: mcpAuthentication.mode is not strict")
+    if not url_ok(authn.get("issuer")):
+        errors.append(f"{where}: issuer is not https (or an in-cluster http Service)")
+    jwks = authn.get("jwks")
+    if isinstance(jwks, dict) and "url" in jwks and not url_ok(jwks["url"]):
+        errors.append(f"{where}: jwks.url is not https (or an in-cluster http Service)")
+    if not jwks:
+        errors.append(f"{where}: no jwks")
+    if not [a for a in authn.get("audiences") or [] if str(a).strip()]:
+        errors.append(f"{where}: audiences empty (the audience check is off)")
+    for key in ("clientId", "provider"):
+        if key in authn:
+            errors.append(f"{where}: {key} set (authorization-server proxy mode)")
+    location = authn.get("authorizationLocation")
+    if location is not None:
+        header = (location or {}).get("header") if isinstance(location, dict) else None
+        if set(location or {}) != {"header"} or str((header or {}).get("name", "")).lower() != "authorization":
+            errors.append(f"{where}: authorizationLocation reads the token from somewhere other than the Authorization header")
+    if "jwtValidationOptions" in authn:
+        required = (authn.get("jwtValidationOptions") or {}).get("requiredClaims")
+        if not isinstance(required, list) or "exp" not in required:
+            errors.append(f"{where}: jwtValidationOptions.requiredClaims drops exp")
+    metadata = authn.get("resourceMetadata") or {}
+    if not str(metadata.get("resource", "")).startswith("https://"):
+        errors.append(f"{where}: resourceMetadata.resource is not an explicit https URL")
+    if "authorizationServers" in metadata:
+        errors.append(f"{where}: resourceMetadata.authorizationServers set")
+    if "offline_access" in (metadata.get("scopesSupported") or []):
+        errors.append(f"{where}: offline_access in scopesSupported")
+
+
+def check_route(where, route):
+    if not isinstance(route, dict):
+        errors.append(f"{where}: route is not a mapping")
+        return
+    unknown(where, "route field", route, ROUTE_KEYS)
+    policies = route.get("policies") or {}
+    unknown(where, "policy", policies, ROUTE_POLICIES)
+    if not isinstance(policies, dict):
+        return
+    if isinstance(policies.get("backendAuth"), dict) and "passthrough" in policies["backendAuth"]:
+        errors.append(f"{where}: backendAuth passthrough sends the client's token to the upstream")
+
+    backends = route.get("backends") or []
+    for i, backend in enumerate(backends):
+        at = f"{where}/backends[{i}]"
+        if not isinstance(backend, dict) or "mcp" not in backend:
+            errors.append(f"{at}: not an mcp backend")
+            continue
+        unknown(at, "backend field", backend, BACKEND_KEYS)
+        check_upstream_policies(at, backend.get("policies"))
+        mcp = backend.get("mcp") or {}
+        unknown(at, "mcp field", mcp, MCP_BACKEND_KEYS)
+        for j, target in enumerate((mcp.get("targets") if isinstance(mcp, dict) else None) or []):
+            tat = f"{at}/targets[{j}]"
+            if not isinstance(target, dict):
+                errors.append(f"{tat}: target is not a mapping")
+                continue
+            unknown(tat, "target field", target, TARGET_KEYS)
+            check_upstream_policies(tat, target.get("policies"))
+
+    authn = policies.get("mcpAuthentication")
+    if not isinstance(authn, dict) or not authn:
+        errors.append(f"{where}: no mcpAuthentication")
+        return
+    check_authn(where, authn)
+    if "csrf" not in policies:
+        errors.append(f"{where}: no csrf policy (the MCP spec's Origin check)")
+    removed = {str(h).lower() for h in (policies.get("requestHeaderModifier") or {}).get("remove") or []}
+    if not IDENTITY_HEADERS <= removed:
+        errors.append(f"{where}: client identity headers {sorted(IDENTITY_HEADERS - removed)} reach the upstream")
+
+    http_rules = (policies.get("authorization") or {}).get("rules") or []
+    if not any(isinstance(r, dict) and CLIENT_AND_ROLE.match(str(r.get("require", ""))) for r in http_rules):
+        errors.append(f"{where}: no HTTP authorization `require` on exactly the client and a role")
+    for rule in http_rules:
+        if not isinstance(rule, dict) or set(rule) != {"require"} or not CLIENT_AND_ROLE.match(str(rule["require"])):
+            errors.append(f"{where}: HTTP authorization rule other than `require: <client> && <role>`: {rule}")
+
+    rules = (policies.get("mcpAuthorization") or {}).get("rules") or []
+    if not any(isinstance(r, dict) and CLIENT_ONLY.match(str(r.get("require", ""))) for r in rules):
+        errors.append(f'{where}: no MCP `require: jwt.<claim> in [...]` (or == "...") rule')
+    allows = 0
+    for rule in rules:
+        if not isinstance(rule, dict):
+            errors.append(f"{where}: plain-string rule (= allow): {rule}")
+            continue
+        if "deny" in rule:
+            errors.append(f"{where}: deny rule (write allow rules instead): {rule['deny']}")
+        if "allow" in rule:
+            allows += 1
+            allow = str(rule["allow"])
+            if not (ROLE.search(allow) and TARGET.search(allow)):
+                errors.append(f"{where}: allow rule without a role and a target: {allow}")
+            if "||" in allow or re.search(r"!(?!=)", allow):
+                errors.append(f"{where}: allow rule with || or ! (could widen it): {allow}")
+    if not allows:
+        errors.append(f"{where}: no MCP allow rules (an empty rule set allows everything)")
+
+
+def check_config_source(name, containers):
+    """The process must load the file this contract checks, and nothing else."""
+    for container in containers:
+        where = f"{name}/{container.get('name')}"
+        if container.get("command") or container.get("args") != CONFIG_ARGS:
+            errors.append(f"{where}: command/args are not exactly {CONFIG_ARGS}")
+        mounts = [m for m in container.get("volumeMounts") or [] if m.get("name") == "config"]
+        if [m.get("mountPath") for m in mounts] != ["/config"] or any(m.get("subPath") for m in mounts):
+            errors.append(f"{where}: volume `config` is not mounted at /config")
+        if container.get("envFrom"):
+            errors.append(f"{where}: envFrom can set config sources this contract cannot see")
+        for env in container.get("env") or []:
+            if env.get("name") in OTHER_CONFIG_ENV:
+                errors.append(f"{where}: {env['name']} loads config from outside the checked file")
+
+
+def check_session_key(name, containers):
+    for container in containers:
+        env = {e.get("name"): e for e in container.get("env") or [] if isinstance(e, dict)}
+        ref = ((env.get("SESSION_KEY") or {}).get("valueFrom") or {}).get("secretKeyRef")
+        if not ref or ref.get("optional") is True:
+            errors.append(f"{name}/{container.get('name')}: SESSION_KEY does not come from a required Secret")
+
+
+def check_config(name, config):
+    if not isinstance(config, dict):
+        errors.append(f"{name}: config.yaml is not a mapping")
+        return
+    unknown(name, "top-level key", config, TOP_KEYS)
+    settings = config.get("config") or {}
+    admin = settings.get("adminAddr", "localhost:15000")
+    if admin != "off" and not LOCAL_ADMIN.match(str(admin)):
+        errors.append(f"{name}: config.adminAddr is not localhost")
+    if "session" in settings:
+        errors.append(f"{name}: config.session set (a key in a ConfigMap, or disabled); use SESSION_KEY from a Secret")
+    listeners = routes = 0
+    for b, bind in enumerate(config.get("binds") or []):
+        where = f"{name}/binds[{b}]"
+        if not isinstance(bind, dict):
+            errors.append(f"{where}: bind is not a mapping")
+            continue
+        unknown(where, "bind field", bind, BIND_KEYS)
+        for l, listener in enumerate(bind.get("listeners") or []):
+            lat = f"{where}/listeners[{l}]"
+            if not isinstance(listener, dict):
+                errors.append(f"{lat}: listener is not a mapping")
+                continue
+            listeners += 1
+            unknown(lat, "listener field", listener, LISTENER_KEYS)
+            if listener.get("protocol", "HTTP") not in ("HTTP", "HTTPS"):
+                errors.append(f"{lat}: protocol {listener.get('protocol')} is not HTTP/HTTPS")
+            for route in listener.get("routes") or []:
+                routes += 1
+                check_route(f"{name}/{route.get('name', '?') if isinstance(route, dict) else '?'}", route)
+    if listeners and not routes:
+        errors.append(f"{name}: listeners but no route to check")
+
+
+def ait_component(doc):
+    return ((doc.get("metadata") or {}).get("labels") or {}).get("app.kubernetes.io/ait-component")
+
+
+configmaps = {
+    ((d["metadata"].get("namespace") or ""), d["metadata"]["name"]): d
+    for d in docs
+    if d.get("kind") == "ConfigMap"
+}
+gateways = 0
+for deploy in docs:
+    if deploy.get("kind") != "Deployment" or ait_component(deploy) != "agentgateway":
+        continue
+    gateways += 1
+    ns = deploy["metadata"].get("namespace") or ""
+    name = f"{ns}/{deploy['metadata']['name']}".lstrip("/")
+    spec = deploy["spec"]["template"]["spec"]
+    containers = spec.get("containers") or []
+    for container in containers:
+        for env in container.get("env") or []:
+            if env.get("name") == "ADMIN_ADDR" and not LOCAL_ADMIN.match(str(env.get("value", ""))):
+                errors.append(f"{name}: ADMIN_ADDR is not localhost")
+    check_config_source(name, containers)
+    check_session_key(name, containers)
+    sources = [v["configMap"]["name"] for v in spec.get("volumes") or [] if v.get("name") == "config" and "configMap" in v]
+    config_map = configmaps.get((ns, sources[0])) if sources else None
+    if not config_map or "config.yaml" not in (config_map.get("data") or {}):
+        errors.append(f"{name}: config ConfigMap with config.yaml not found in the render")
+        continue
+    check_config(name, yaml.safe_load(config_map["data"]["config.yaml"]) or {})
+
+for error in errors:
+    print(f"FAIL {error}")
+if errors:
+    sys.exit(1)
+print(f"OK agentgateway contract: {gateways} gateway(s)")
+EOF

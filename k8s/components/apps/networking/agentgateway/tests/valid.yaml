@@ -1,0 +1,79 @@
+# A rendered overlay that meets the contract: the baseline contract-check-test.py mutates.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentgateway
+  namespace: mcp
+  labels:
+    app.kubernetes.io/ait-component: agentgateway
+spec:
+  template:
+    spec:
+      containers:
+        - name: agentgateway
+          args:
+            - -f
+            - /config/config.yaml
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+          env:
+            - name: SESSION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agentgateway-session
+                  key: key
+      volumes:
+        - name: config
+          configMap:
+            name: agentgateway-config
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agentgateway-config
+  namespace: mcp
+data:
+  config.yaml: |
+    config:
+      adminAddr: localhost:15000
+    binds:
+      - port: 3000
+        listeners:
+          - routes:
+              - name: mcp
+                matches:
+                  - path:
+                      exact: /mcp
+                policies:
+                  mcpAuthentication:
+                    mode: strict
+                    issuer: https://idp.example.com
+                    jwks:
+                      url: https://idp.example.com/jwks
+                    audiences:
+                      - https://mcp.example.com/mcp
+                    resourceMetadata:
+                      resource: https://mcp.example.com/mcp
+                      scopesSupported:
+                        - openid
+                  csrf: {}
+                  requestHeaderModifier:
+                    remove:
+                      - x-forwarded-user
+                      - x-forwarded-email
+                      - x-forwarded-groups
+                  authorization:
+                    rules:
+                      - require: 'jwt.azp in ["mcp-client"] && ("mcp-reader" in jwt.roles || "mcp-writer" in jwt.roles)'
+                  mcpAuthorization:
+                    rules:
+                      - require: 'jwt.azp in ["mcp-client"]'
+                      - allow: '"mcp-reader" in jwt.roles && mcp.tool.target == "everything" && mcp.tool.name in ["echo"]'
+                backends:
+                  - mcp:
+                      targets:
+                        - name: everything
+                          mcp:
+                            host: http://everything.mcp-upstream.svc.cluster.local:3001/mcp

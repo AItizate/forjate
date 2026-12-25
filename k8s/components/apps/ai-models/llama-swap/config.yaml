@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mostlygeek/llama-swap/v286/docs/config-schema.json
+# Placeholder catalog: one GGUF at /models/model.gguf. Replace it in the overlay.
+healthCheckTimeout: 600
+captureBuffer: 0
+
+apiKeys:
+  - "${env.LLAMA_SWAP_API_KEY}"
+
+models:
+  default:
+    cmd: |
+      llama-server
+      --host 127.0.0.1
+      --port ${PORT}
+      --model /models/model.gguf
+      --ctx-size 8192
+    ttl: 900

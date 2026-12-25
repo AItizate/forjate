@@ -216,6 +216,18 @@ components:
     licence: Apache-2.0
     notes: The production-shaped local inference server; concurrency and pinned model versions. Model licence separate.
     wiring: {protocol: http}
+  apps/ai-models/llama-swap:
+    stages: [crawl, walk]
+    capabilities: [inference]
+    gpu_required: optional
+    ha: single
+    psa_restricted: true
+    secrets:
+      takes: env
+    data_classes: [internal, pii, financial, health]
+    licence: MIT
+    notes: Several local models (chat, vision, transcription, decisions) behind one endpoint, loaded on demand within a declared memory budget. The API key arrives as `llama-swap-secret`. Each model has its own licence.
+    wiring: {protocol: http}
   apps/ai-models/litellm:
     stages: [crawl, walk, run]
     capabilities: [llm-gateway]

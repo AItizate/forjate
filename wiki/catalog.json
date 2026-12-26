@@ -1,7 +1,7 @@
 {
   "apiVersion": "forjate.io/v0",
   "kind": "Catalog",
-  "compiled_at": "2026-11-28",
+  "compiled_at": "2026-12-25",
   "stages": [
     "crawl",
     "walk",
@@ -457,6 +457,77 @@
         "sizing": null,
         "extra_ports": {}
       }
+    },
+    {
+      "path": "apps/ai-models/llama-swap",
+      "name": "ai-models-llama-swap",
+      "category": "ai-models",
+      "wiki": "wiki/components/ai-models-llama-swap.md",
+      "summary": "deploys `ghcr.io/mostlygeek/llama-swap:unified-vulkan-286@sha256:1b678be7f91033026c81a34f1a212b864133ab0beeeffc943ead800b99be1223`",
+      "images": [
+        "ghcr.io/mostlygeek/llama-swap:unified-vulkan-286@sha256:1b678be7f91033026c81a34f1a212b864133ab0beeeffc943ead800b99be1223"
+      ],
+      "kinds": [
+        "Deployment",
+        "PersistentVolumeClaim",
+        "Service"
+      ],
+      "composes": [],
+      "remote_refs": [],
+      "consumed_by": [],
+      "parent": null,
+      "stages": [
+        "crawl",
+        "walk"
+      ],
+      "capabilities": [
+        "inference"
+      ],
+      "maturity": "lab",
+      "gpu_required": "optional",
+      "ha": "single",
+      "psa_restricted": true,
+      "secrets": {
+        "takes": "env"
+      },
+      "data_classes": [
+        "internal",
+        "pii",
+        "financial",
+        "health"
+      ],
+      "licence": "MIT",
+      "notes": "Several local models (chat, vision, transcription, decisions) behind one endpoint, loaded on demand within a declared memory budget. The API key arrives as `llama-swap-secret`. Each model has its own licence.",
+      "wiring": {
+        "service": "llama-swap-service",
+        "port": 8080,
+        "protocol": "http",
+        "label": "llama-swap",
+        "workload": {
+          "kind": "Deployment",
+          "name": "llama-swap",
+          "container": "llama-swap"
+        },
+        "secret": {
+          "name": "llama-swap-secret",
+          "keys": [
+            "LLAMA_SWAP_API_KEY"
+          ]
+        },
+        "placeholder_secrets": [],
+        "config": null,
+        "ingress": null,
+        "gpu_limit": false,
+        "hostpath": false,
+        "hostpath_volumes": [],
+        "secret_mounted": true,
+        "sizing": null,
+        "extra_ports": {}
+      },
+      "curated": true,
+      "psa_level": "restricted",
+      "namespace": null,
+      "namespace_how": null
     },
     {
       "path": "apps/ai-models/ollama",
@@ -2908,6 +2979,77 @@
       "psa_level": "baseline",
       "namespace": null,
       "namespace_how": null
+    },
+    {
+      "path": "apps/hardware/generic-device-plugin",
+      "name": "hardware-generic-device-plugin",
+      "category": "hardware",
+      "wiki": "wiki/components/hardware-generic-device-plugin.md",
+      "summary": "deploys `squat/generic-device-plugin:0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598`",
+      "images": [
+        "squat/generic-device-plugin:0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598"
+      ],
+      "kinds": [
+        "DaemonSet"
+      ],
+      "composes": [],
+      "remote_refs": [],
+      "consumed_by": [],
+      "parent": null,
+      "stages": [
+        "crawl",
+        "walk",
+        "run"
+      ],
+      "capabilities": [],
+      "maturity": "lab",
+      "gpu_required": "unknown",
+      "ha": "unknown",
+      "psa_restricted": "unknown",
+      "secrets": {
+        "takes": "unknown"
+      },
+      "data_classes": [
+        "internal"
+      ],
+      "curated": false,
+      "psa_level": "privileged",
+      "namespace": null,
+      "namespace_how": null,
+      "wiring": {
+        "service": null,
+        "port": null,
+        "protocol": "tcp",
+        "label": "generic-device-plugin",
+        "workload": {
+          "kind": "DaemonSet",
+          "name": "generic-device-plugin",
+          "container": "generic-device-plugin"
+        },
+        "secret": null,
+        "placeholder_secrets": [],
+        "config": null,
+        "ingress": null,
+        "gpu_limit": false,
+        "hostpath": true,
+        "hostpath_volumes": [
+          {
+            "index": 0,
+            "name": "device-plugin",
+            "workload": "generic-device-plugin",
+            "kind": "DaemonSet"
+          },
+          {
+            "index": 1,
+            "name": "dev",
+            "workload": "generic-device-plugin",
+            "kind": "DaemonSet"
+          }
+        ],
+        "secret_mounted": false,
+        "sizing": null,
+        "extra_ports": {}
+      }
     },
     {
       "path": "apps/home-automation/esphome",

@@ -2,7 +2,7 @@
 
 # Catalog snapshot for forjate:ai-engineering
 
-compiled_at: 2026-10-29
+compiled_at: 2026-12-25
 
 **This is a snapshot, not a rule.** It shows what `wiki/catalog.json` resolved for each capability on the date above. Ask by capability and property, read the catalog at run time, and expect these tables to change as the catalog grows: a capability with one option today may have two tomorrow, and a component listed here may be denied by a context pack. Name a component in a record only after resolving it; name it in prose only when it is the single option for the capability.
 
@@ -14,6 +14,7 @@ _asked by: ai-engineering · exclusive: one per stage · setting `inference`_
 
 | Component | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
 |---|---|---|---|---|---|---|---|---|
+| `apps/ai-models/llama-swap` | crawl, walk | lab | single | optional | restricted | internal, pii, financial, health | MIT | Several local models (chat, vision, transcription, decisions) behind one endpoint, loaded on demand within a declared memory budget. The API key arrives as `llama-swap-secret`. Each model has its own licence. |
 | `apps/ai-models/ollama` | crawl, walk | mvp | single | optional | baseline | internal, pii, financial, health | MIT | Zero-egress inference. CPU is fine for Crawl latency; a GPU node from Walk. Each model has its own licence. |
 | `apps/ai-models/vllm` | walk, run | lab | single | required | baseline | internal, pii, financial, health | Apache-2.0 | The production-shaped local inference server; concurrency and pinned model versions. Model licence separate. |
 

@@ -2,7 +2,7 @@
 
 # Catalog snapshot for forjate:compliance
 
-compiled_at: 2026-11-28
+compiled_at: 2026-12-25
 
 **This is a snapshot, not a rule.** It shows what `wiki/catalog.json` resolved for each capability on the date above. Ask by capability and property, read the catalog at run time, and expect these tables to change as the catalog grows: a capability with one option today may have two tomorrow, and a component listed here may be denied by a context pack. Name a component in a record only after resolving it; name it in prose only when it is the single option for the capability.
 
@@ -13,6 +13,7 @@ This skill consumes the whole catalog. Components whose `stages` is empty are in
 | Component | Capabilities | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | `apps/ai-models/litellm` | llm-gateway | crawl, walk, run | mvp | single | none | baseline | internal, pii, financial, health | MIT | One OpenAI-compatible endpoint in front of local and external models; routing, per-key spend, where egress policy is enforced. Provider API keys arrive as a Secret. |
+| `apps/ai-models/llama-swap` | inference | crawl, walk | lab | single | optional | restricted | internal, pii, financial, health | MIT | Several local models (chat, vision, transcription, decisions) behind one endpoint, loaded on demand within a declared memory budget. The API key arrives as `llama-swap-secret`. Each model has its own licence. |
 | `apps/ai-models/ollama` | inference | crawl, walk | mvp | single | optional | baseline | internal, pii, financial, health | MIT | Zero-egress inference. CPU is fine for Crawl latency; a GPU node from Walk. Each model has its own licence. |
 | `apps/ai-models/open-webui` | chat-ui | crawl, walk | lab | single | none | baseline | internal, pii, financial, health | BSD-3 (with branding clause) | Fastest human-facing surface for a Crawl demo; speaks to LiteLLM or Ollama. |
 | `apps/ai-models/vllm` | inference | walk, run | lab | single | required | baseline | internal, pii, financial, health | Apache-2.0 | The production-shaped local inference server; concurrency and pinned model versions. Model licence separate. |

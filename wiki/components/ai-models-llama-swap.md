@@ -3,10 +3,10 @@ title: ai-models-llama-swap
 kind: component
 sources:
 - k8s/components/apps/ai-models/llama-swap
-compiled_at: '2026-12-25'
+compiled_at: '2026-12-31'
 category: ai-models
-source_hash: 5ffa2cf1800a8b79
-source_last_commit: '2026-12-25'
+source_hash: eb817040e403293d
+source_last_commit: '2026-12-31'
 summary: deploys `ghcr.io/mostlygeek/llama-swap:unified-vulkan-286@sha256:1b678be7f91033026c81a34f1a212b864133ab0beeeffc943ead800b99be1223`
 summary_source: derived
 ---

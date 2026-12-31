@@ -17,6 +17,12 @@ spec:
     spec:
       automountServiceAccountToken: false
       priorityClassName: system-node-critical
+      securityContext:
+        # On hosts where containerd stacks AppArmor labels (Ubuntu 26.04 with
+        # k3s), the RuntimeDefault profile denies the Go runtime's signals.
+        # Overlays on other hosts may patch this back.
+        appArmorProfile:
+          type: Unconfined
       containers:
         - name: generic-device-plugin
           image: squat/generic-device-plugin:0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598

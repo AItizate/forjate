@@ -20,3 +20,11 @@
 - Prefer `routing.router.use: capacity` when models share memory: declare what each one needs and llama-swap never loads more than the pool.
 - Patch `resources`. On integrated AMD GPUs, model memory lives in GTT and may not be charged to the pod's cgroup, so a memory limit does not bound it.
 - A Ready pod does not mean a loaded model. `GET /running` lists loaded models.
+
+## AppArmor
+
+The Deployment sets `securityContext.appArmorProfile.type: Unconfined` at pod level.
+
+- **Why:** on a node running Ubuntu 26.04 (kernel 7.0) with k3s and containerd 2.3, container processes carry a stacked AppArmor label (`cri-containerd.apparmor.d//&unconfined`). The `cri-containerd.apparmor.d` profile allows signals and ptrace toward itself but not toward that stacked label. The kernel then denies llama-swap's signals to its child servers (`llama-server`, `whisper-server`), so a model swap hangs with the old model stuck in `stopping`, and denies ptrace reads of the children's `/proc` by the performance monitors.
+- **What stays in force:** non-root user, `capabilities.drop: [ALL]`, `allowPrivilegeEscalation: false`, seccomp `RuntimeDefault` and a read-only root filesystem.
+- **Other hosts:** if the host does not show the denials, patch the pod back to `appArmorProfile: {type: RuntimeDefault}`, or to `{type: Localhost, localhostProfile: <name>}` with a profile you load on the node.

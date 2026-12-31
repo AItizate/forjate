@@ -3,10 +3,10 @@ title: hardware-generic-device-plugin
 kind: component
 sources:
 - k8s/components/apps/hardware/generic-device-plugin
-compiled_at: '2026-12-25'
+compiled_at: '2026-12-31'
 category: hardware
-source_hash: a6da1c3fd425bfaa
-source_last_commit: '2026-12-25'
+source_hash: 158b9e8cc0bb4284
+source_last_commit: '2026-12-31'
 summary: deploys `squat/generic-device-plugin:0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598`
 summary_source: derived
 ---

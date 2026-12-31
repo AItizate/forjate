@@ -28,6 +28,12 @@ spec:
         runAsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+        # On hosts where containerd stacks AppArmor labels (Ubuntu 26.04 with
+        # k3s), the RuntimeDefault profile denies signal and ptrace toward the
+        # stacked label, so llama-swap cannot stop its child servers and model
+        # swaps hang. Overlays on other hosts may patch this back.
+        appArmorProfile:
+          type: Unconfined
       containers:
         - name: llama-swap
           image: ghcr.io/mostlygeek/llama-swap:unified-vulkan-286@sha256:1b678be7f91033026c81a34f1a212b864133ab0beeeffc943ead800b99be1223

@@ -5,7 +5,8 @@ sources:
 - k8s/components/apps/agents/hermes
 compiled_at: '2026-12-31'
 category: agents
-source_hash: c9e46c8337f6830e
+source_hash: ea4d4a83387ecacc
+source_last_commit: '2026-12-31'
 summary: deploys `&image`
 summary_source: derived
 ---

@@ -21,8 +21,10 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
-    # The inference server, in the same namespace. Patch the selector if yours
-    # carries another label.
+    # The inference server, in the same namespace. For another namespace, patch
+    # `/spec/egress/1/to/0/namespaceSelector` from the overlay (README); the
+    # rule then still matches only pods with this label in that namespace.
+    # Patch the label too if your server carries another one.
     - to:
         - podSelector:
             matchLabels:

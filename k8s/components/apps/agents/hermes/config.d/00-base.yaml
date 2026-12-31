@@ -16,12 +16,39 @@ providers:
     request_timeout_seconds: 300
 
 approvals:
-  # Ask a human for every dangerous action; no answer means no.
+  # Ask a human before a dangerous terminal command; no answer means no. These
+  # keys gate commands only. They do not gate other tools (see the README).
   mode: manual
   timeout: 300
   unattended_mode: deny
   cron_mode: deny
   single_query_mode: deny
+
+# Writes to MEMORY.md / USER.md and to skills wait in a queue under
+# /opt/data/pending until a person runs `/memory approve <id>` (or
+# `/skills approve <id>`). Writes of an external memory provider are not covered.
+memory:
+  write_approval: true
+skills:
+  write_approval: true
+
+# A stranger who writes to the bot gets no pairing code and no reply.
+unauthorized_dm_behavior: ignore
+
+# Nothing leaves the pod on its own account.
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false
+updates:
+  check: false
+security:
+  # No pip/uv install at runtime: the image is the whole code base.
+  allow_lazy_installs: false
+# Speech-to-text would install and download a model, or call a cloud, unless a
+# layer points it at an endpoint.
+stt:
+  enabled: false
 
 agent:
   # Nothing that executes code, touches the filesystem or reaches the web.
@@ -39,3 +66,5 @@ agent:
     - tts
     - connections
     - x_search
+    # Changes the house. Turn on only with a read-only MCP server instead.
+    - homeassistant

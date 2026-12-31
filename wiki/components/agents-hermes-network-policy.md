@@ -6,7 +6,8 @@ sources:
 compiled_at: '2026-12-31'
 category: agents
 parent: components/agents-hermes
-source_hash: 279cbcca7e0b34c3
+source_hash: 35bc82096b41660f
+source_last_commit: '2026-12-31'
 summary: declares `NetworkPolicy`
 summary_source: derived
 ---

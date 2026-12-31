@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Opt-in (`components:` in the overlay): lets the agent read, never change, the
+# objects of its own namespace. Secrets, pods/exec and every write verb are
+# left out on purpose; this is the ceiling, not a default to widen.
+resources:
+  - role.yaml
+
+patches:
+  - target:
+      kind: Deployment
+      name: hermes
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/automountServiceAccountToken
+        value: true

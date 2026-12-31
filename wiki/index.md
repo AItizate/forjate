@@ -1,7 +1,7 @@
 ---
 title: index
 kind: index
-compiled_at: '2026-12-25'
+compiled_at: '2026-12-31'
 ---
 
 # Forjate wiki — index
@@ -31,11 +31,14 @@ The foundation every tenant inherits.
 
 ## Components
 
-88 pages. Optional building blocks an overlay can activate.
+91 pages. Optional building blocks an overlay can activate.
 
 ### agents
 
 - [agents-cluster-introspector](components/agents-cluster-introspector.md) — deploys `busybox:1.37` · used by 1
+- [agents-hermes](components/agents-hermes.md) — deploys `&image` · unused in this repo
+  - [agents-hermes-network-policy](components/agents-hermes-network-policy.md) — declares `NetworkPolicy` · unused in this repo
+  - [agents-hermes-readonly-rbac](components/agents-hermes-readonly-rbac.md) — declares `Role`, `RoleBinding` · unused in this repo
 
 ### ai-models
 

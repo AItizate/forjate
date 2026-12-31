@@ -1,7 +1,7 @@
 {
   "apiVersion": "forjate.io/v0",
   "kind": "Catalog",
-  "compiled_at": "2026-12-25",
+  "compiled_at": "2026-12-31",
   "stages": [
     "crawl",
     "walk",
@@ -300,6 +300,177 @@
           "name": "cluster-introspector",
           "container": "agent"
         },
+        "secret": null,
+        "placeholder_secrets": [],
+        "config": null,
+        "ingress": null,
+        "gpu_limit": false,
+        "hostpath": false,
+        "hostpath_volumes": [],
+        "secret_mounted": false,
+        "sizing": null,
+        "extra_ports": {}
+      }
+    },
+    {
+      "path": "apps/agents/hermes",
+      "name": "agents-hermes",
+      "category": "agents",
+      "wiki": "wiki/components/agents-hermes.md",
+      "summary": "deploys `&image`",
+      "images": [
+        "&image",
+        "*image"
+      ],
+      "kinds": [
+        "Deployment",
+        "PersistentVolumeClaim",
+        "ServiceAccount"
+      ],
+      "composes": [],
+      "remote_refs": [],
+      "consumed_by": [],
+      "parent": null,
+      "stages": [
+        "crawl",
+        "walk",
+        "run"
+      ],
+      "capabilities": [],
+      "maturity": "lab",
+      "gpu_required": "unknown",
+      "ha": "unknown",
+      "psa_restricted": "unknown",
+      "secrets": {
+        "takes": "unknown"
+      },
+      "data_classes": [
+        "internal"
+      ],
+      "curated": false,
+      "psa_level": "restricted",
+      "namespace": null,
+      "namespace_how": null,
+      "wiring": {
+        "service": null,
+        "port": null,
+        "protocol": "tcp",
+        "label": "hermes",
+        "workload": {
+          "kind": "Deployment",
+          "name": "hermes",
+          "container": "hermes"
+        },
+        "secret": {
+          "name": "hermes-llm",
+          "keys": [
+            "HERMES_MODEL_API_KEY"
+          ]
+        },
+        "placeholder_secrets": [],
+        "config": null,
+        "ingress": null,
+        "gpu_limit": false,
+        "hostpath": false,
+        "hostpath_volumes": [],
+        "secret_mounted": true,
+        "sizing": null,
+        "extra_ports": {}
+      }
+    },
+    {
+      "path": "apps/agents/hermes/network-policy",
+      "name": "agents-hermes-network-policy",
+      "category": "agents",
+      "wiki": "wiki/components/agents-hermes-network-policy.md",
+      "summary": "declares `NetworkPolicy`",
+      "images": [],
+      "kinds": [
+        "NetworkPolicy"
+      ],
+      "composes": [],
+      "remote_refs": [],
+      "consumed_by": [],
+      "parent": "components/agents-hermes",
+      "stages": [
+        "crawl",
+        "walk",
+        "run"
+      ],
+      "capabilities": [],
+      "maturity": "lab",
+      "gpu_required": "unknown",
+      "ha": "unknown",
+      "psa_restricted": "unknown",
+      "secrets": {
+        "takes": "unknown"
+      },
+      "data_classes": [
+        "internal"
+      ],
+      "curated": false,
+      "psa_level": "n/a",
+      "namespace": null,
+      "namespace_how": null,
+      "wiring": {
+        "service": null,
+        "port": null,
+        "protocol": "tcp",
+        "label": null,
+        "workload": null,
+        "secret": null,
+        "placeholder_secrets": [],
+        "config": null,
+        "ingress": null,
+        "gpu_limit": false,
+        "hostpath": false,
+        "hostpath_volumes": [],
+        "secret_mounted": false,
+        "sizing": null,
+        "extra_ports": {}
+      }
+    },
+    {
+      "path": "apps/agents/hermes/readonly-rbac",
+      "name": "agents-hermes-readonly-rbac",
+      "category": "agents",
+      "wiki": "wiki/components/agents-hermes-readonly-rbac.md",
+      "summary": "declares `Role`, `RoleBinding`",
+      "images": [],
+      "kinds": [
+        "Role",
+        "RoleBinding"
+      ],
+      "composes": [],
+      "remote_refs": [],
+      "consumed_by": [],
+      "parent": "components/agents-hermes",
+      "stages": [
+        "crawl",
+        "walk",
+        "run"
+      ],
+      "capabilities": [],
+      "maturity": "lab",
+      "gpu_required": "unknown",
+      "ha": "unknown",
+      "psa_restricted": "unknown",
+      "secrets": {
+        "takes": "unknown"
+      },
+      "data_classes": [
+        "internal"
+      ],
+      "curated": false,
+      "psa_level": "n/a",
+      "namespace": null,
+      "namespace_how": null,
+      "wiring": {
+        "service": null,
+        "port": null,
+        "protocol": "tcp",
+        "label": null,
+        "workload": null,
         "secret": null,
         "placeholder_secrets": [],
         "config": null,

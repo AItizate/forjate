@@ -1,0 +1,41 @@
+# Base configuration. Safe by default: the agent can only talk to the model.
+# Layers add their own fragment (10-*.yaml, 20-*.yaml ...) to the same
+# ConfigMap; fragments are deep-merged in file-name order (lists are replaced).
+model:
+  provider: custom
+  default: principal
+  # Same-namespace Service of the inference server; patch it from the overlay.
+  base_url: http://llama-swap-service:8080/v1
+  api_key: ${HERMES_MODEL_API_KEY}
+  # Hermes refuses models with less than 64k tokens of context.
+  context_length: 65536
+
+# A reload of a large model can take over a minute.
+providers:
+  custom:
+    request_timeout_seconds: 300
+
+approvals:
+  # Ask a human for every dangerous action; no answer means no.
+  mode: manual
+  timeout: 300
+  unattended_mode: deny
+  cron_mode: deny
+  single_query_mode: deny
+
+agent:
+  # Nothing that executes code, touches the filesystem or reaches the web.
+  disabled_toolsets:
+    - terminal
+    - file
+    - code_execution
+    - browser
+    - computer_use
+    - web
+    - cronjob
+    - delegation
+    - skills
+    - image_gen
+    - tts
+    - connections
+    - x_search

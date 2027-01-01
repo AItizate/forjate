@@ -2,7 +2,7 @@
 
 # Catalog snapshot for forjate:kustomize
 
-compiled_at: 2026-12-25
+compiled_at: 2027-01-01
 
 **This is a snapshot, not a rule.** It shows what `wiki/catalog.json` resolved for each capability on the date above. Ask by capability and property, read the catalog at run time, and expect these tables to change as the catalog grows: a capability with one option today may have two tomorrow, and a component listed here may be denied by a context pack. Name a component in a record only after resolving it; name it in prose only when it is the single option for the capability.
 
@@ -54,6 +54,7 @@ This skill consumes the whole catalog. Components whose `stages` is empty are in
 | `apps/networking/metallb` | load-balancer | walk, run | mvp | unknown | none | privileged | — | Apache-2.0 | vendors `native?ref=v0.15.2` |
 | `apps/node-red` | low-code-automation | crawl, walk | lab | single | none | baseline | internal, pii | Apache-2.0 | Flows for devices and MQTT; pairs with mosquitto. |
 | `apps/sealed-secrets` | secrets-mechanism | walk, run | mvp | unknown | none | baseline | secret | Apache-2.0 | Encrypted SealedSecrets committed next to the overlay; the floor for secrets in git from Walk. The controller key is the single point of loss — its backup is a devops gate. |
+| `apps/search/obscura` | web-browsing | crawl, walk | lab | single | none | restricted | internal | Apache-2.0 | Headless browser as an MCP server; an agent opens, reads and acts on web pages. One browser session per instance, so one instance per client. The token arrives as `obscura-secret`. Its tools carry no readOnlyHint. |
 | `apps/security/external-secrets` | secrets-mechanism | run | lab | unknown | none | unknown | secret | Apache-2.0 | Syncs from a store (openbao in the factory, or a corporate secret manager) into Kubernetes Secrets; rotation happens in the store. Not a store itself — pair it with a secrets-store. |
 | `apps/security/openbao` | secrets-store | walk, run | lab | single | none | restricted | secret | MPL-2.0 | The factory's secret store (Vault API, Linux Foundation); raft, audit, kubernetes/approle auth and an SSH CA after bootstrap.sh. `openbao/eso-store` is the ClusterSecretStore for external-secrets; `raft-snapshot` and `seal-static` are add-ons. Replaces the deprecated apps/security/vault. |
 | `apps/storage/longhorn` | block-storage | walk, run | mvp | operator | none | privileged | — | Apache-2.0 | Not for k3d; single replica on a Pi, three replicas from Walk. Privileged by design — runs in its own namespace at its own PSA level. |

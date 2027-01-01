@@ -100,8 +100,9 @@ This is the part to read before enabling anything that acts.
 
 - **Terminal commands.** `approvals.mode: manual` asks before a dangerous command, and `approvals.deny` blocks command globs. The terminal toolset is off by default, so this is a second line.
 - **Memory and skills.** `memory.write_approval: true` and `skills.write_approval: true` (both on in the base) keep the agent's writes to `MEMORY.md`, `USER.md` and skills out of effect. In a gateway session the write is staged under `/opt/data/pending/` and a person applies it from the chat with `/memory approve <id>` (or `reject <id>`; `/skills` for skills). Who may run those commands was not verified.
-- **Everything else has no confirmation.** `approvals.tools` and `approvals.approvers`, described on the project website, **do not exist in this image**: no code reads them. No other per-tool gate was found either.
-  - **Home Assistant:** its `ha_call_service` tool changes the house and nothing asks before it runs. The `homeassistant` toolset is therefore off in the base. If you need Home Assistant, use an MCP server and list only read tools in `tools.include`; do not enable the toolset.
+- **MCP tools.** `mcp_servers.<name>.trust: untrusted` asks a person before running any tool of that server (`tools/mcp_tool_handlers.py`, `_trust_gate_check`). It fails closed: if the approval system is unavailable the call is blocked. It does **not** apply to a tool the server itself declares with `readOnlyHint: true`, and a tool with no hint is treated as write-capable, so the gate is only as honest as the server's annotations. The prompt shows the tool name only, not its arguments, so a person approves "run `x`", not "run `x` with these values". Where the prompt appears for a gateway session (Telegram) was not verified.
+- **Everything else has no confirmation.** `approvals.tools` and `approvals.approvers`, described on the project website, **do not exist in this image**: no code reads them. No other per-tool gate was found.
+  - **Home Assistant:** its `ha_call_service` tool changes the house and nothing asks before it runs. The `homeassistant` toolset is therefore off in the base. If you need Home Assistant, use an MCP server with `trust: untrusted` and only read tools in `tools.include`; do not enable the toolset.
   - **Holographic memory** (if a layer enables it): `fact_store` writes facts with no approval. `write_approval` covers the built-in files only, and `auto_extract` should stay `false`.
 - The consequence is the design rule: **what must not happen without a person must not be given to the agent.**
 
@@ -123,7 +124,7 @@ An e-mail, a web page or a chat message is text the model reads as if it were an
 1. **One instance per trust level.** Anything that reads untrusted text (e-mail) runs as its own instance: own Deployment, PVC, ServiceAccount and Secrets, in its own namespace, with no Home Assistant credential, no Kubernetes token and no messaging bot. A hostile e-mail can then only produce text. Include this component twice, from two kustomizations with different namespaces, and enable different pieces in each.
 2. **Least privilege per capability.** One Secret and one egress policy per capability. The ServiceAccount token is mounted only where `readonly-rbac` is on.
 3. **Read-only RBAC.** The ceiling above; widening it is a deliberate overlay decision.
-4. **Nothing that changes the world is handed over.** Confirmation exists only where listed in "Human confirmation". Everywhere else the control is not having the tool: toolsets off, MCP `tools.include` read-only.
+4. **Nothing that changes the world is handed over.** Confirmation exists only where listed in "Human confirmation". Everywhere else the control is not having the tool: toolsets off, MCP `tools.include` read-only (and `trust: untrusted` as a second line).
 5. **Allowlists.** `tools.include` on MCP servers, `TELEGRAM_ALLOWED_USERS`, `EMAIL_ALLOWED_USERS`.
 6. **Small blast radius.** No Service, no ingress, no write verbs, toolsets that run code or reach the web are off, no telemetry and no runtime installs.
 
@@ -132,7 +133,24 @@ Limits, stated plainly:
 - A standard NetworkPolicy cannot filter by domain. Egress to Telegram is "443 outside private ranges"; a FQDN filter needs Cilium or similar.
 - The e-mail instance can still be steered into writing a misleading text to its owner. That is social engineering, not execution.
 - Do not set provider keys other than the local model's: the auxiliary tasks (summaries, vision) default to `provider: auto` and would use any other key they find.
+- **Accepted risk, left open:** remote images and link previews leave through Telegram, not through the pod. See the next section.
 - The `tool_search`, `tool_describe` and `tool_call` bridge tools are always present. They cannot run a tool of a disabled toolset (see below).
+
+## Accepted risk: remote images and link previews
+
+Status: **open, documented, not mitigated by this component.** Decided on purpose; it is recorded here so an adopter can choose otherwise.
+
+**What happens.** When the Telegram layer is on and the model's answer contains a remote image (`![alt](https://host/x.png?d=...)`, `<img src=...>`, or a `.gif`), the gateway hands that URL to Telegram: `sendMediaGroup` for images and `sendAnimation` for GIFs (`plugins/platforms/telegram/adapter.py:5273`, `:5285`; `send_photo` is only the single-image fallback, `:5423`). A URL or link in the text is sent in a `sendMessage` without `link_preview_options`, so Telegram builds a preview. In both cases **Telegram's servers** fetch the URL. The pod never opens that connection, so the `network-policy` piece does not see it and cannot block it. The SSRF filter (`is_safe_url`) only guards the single-image path (`:5416`) and lets public URLs through anyway.
+
+**When it matters.** Only when both hold in the same instance: the agent reads content an attacker can write (web, e-mail, a shared chat) **and** it holds private data in its context or memory. Injected text then tells the model to put the data in the query string of an image URL, and the fetch delivers it to the attacker's host. An instance that reads only trusted input, or holds nothing private, has nothing to leak this way. This is the reason for "one instance per trust level" in the threat model.
+
+**Mitigations available, none applied by default:**
+
+- `telegram.disable_link_previews: true` (`adapter.py:561`, `:1340`). Closes the previews only: the `sendMessage` then carries `link_preview_options={"is_disabled": true}`. The link stays in the text and a click still follows it. It does not touch images.
+- A plugin on the `transform_llm_output` hook (`hermes_cli/plugins.py:111`; applied to the final answer before the gateway extracts images, `agent/turn_finalizer.py:451-481`) that removes remote image syntax. It needs `plugins.enabled` to list it and its files under `$HERMES_HOME/plugins/<name>/` (for example from a ConfigMap). This component does not ship one.
+- Not having both halves in one instance: no web or mail reading on the instance that holds the personal memory.
+
+**What was tested, and what was not.** Against a fake local Telegram Bot API (through `telegram.extra.base_url`) and a fake model, on the pinned image: an answer with `.png`, `.gif` and text links produced `sendMediaGroup`, `sendAnimation` and a `sendMessage` without `link_preview_options` carrying the URLs; with `disable_link_previews: true` the `sendMessage` carried the disabling option and the images still went out; with a throwaway plugin of about ten lines on `transform_llm_output` no image call was made and the image was replaced by a placeholder. Not tested: the real Telegram (that its servers fetch these URLs is the Bot API's documented behaviour, not observed here), cron and background-task deliveries, streamed answers, and any plugin beyond that throwaway one.
 
 ## Verified and not verified
 
@@ -155,7 +173,7 @@ Not verified:
 
 The image's init (s6-overlay) only starts as PID 1 and wants `/run` owned by its user, which an `emptyDir` is not, so it exits with "`/run` belongs to uid 0". With `sh` as PID 1 the entrypoint takes its documented fallback path: the bootstrap hook, then the gateway directly. There is no s6 supervision: Kubernetes restarts the pod instead.
 
-That `sh` forwards `SIGTERM`/`SIGINT` to the gateway with a `trap` and returns its exit code. A PID 1 without a handler ignores `SIGTERM`, so without the trap every pod deletion waited the whole grace period, ended in `SIGKILL` (exit 137) and the next start logged "Previous gateway life ... exited UNCLEANLY". `terminationGracePeriodSeconds: 70` is the budget the image itself computes for its stop path (`max(60, cron drain 30 + reserve 10 + headroom 30)`); an idle gateway stops in a few seconds. The entrypoint is still not PID 1, so the fallback above is unchanged.
+That `sh` forwards `SIGTERM`/`SIGINT` to the gateway with a `trap` and waits for it to finish. After a signal the pod exits 143 (128 + 15), not the gateway's own code; without a signal it returns the gateway's code. A PID 1 without a handler ignores `SIGTERM`, so without the trap every pod deletion waited the whole grace period, ended in `SIGKILL` (exit 137) and the next start logged "Previous gateway life ... exited UNCLEANLY". `terminationGracePeriodSeconds: 70` is the budget the image itself computes for its stop path (`max(60, cron drain 30 + reserve 10 + headroom 30)`); an idle gateway stops in a few seconds. The entrypoint is still not PID 1, so the fallback above is unchanged.
 
 ## Upgrading
 

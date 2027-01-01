@@ -86,8 +86,11 @@ spec:
           # A PID 1 without a handler ignores SIGTERM, so a bare `sh -c` made every
           # pod deletion wait the whole grace period and end in SIGKILL (the next
           # start logged "exited UNCLEANLY"). The trap forwards the signal to the
-          # gateway and the last `wait` returns its real exit code. The entrypoint
-          # still is not PID 1, so the s6 fallback above is unchanged.
+          # gateway, and the second `wait` holds the pod until it has really
+          # stopped. The exit code after a SIGTERM is 143 (128 + 15), the one the
+          # first `wait` returned, not the gateway's own; without a signal it is
+          # the gateway's. The entrypoint still is not PID 1, so the s6 fallback
+          # above is unchanged.
           command:
             - sh
             - -c

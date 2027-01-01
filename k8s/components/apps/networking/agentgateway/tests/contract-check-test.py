@@ -33,6 +33,7 @@ def volumes(d):
     return d["spec"]["template"]["spec"]["volumes"]
 
 
+RAW = "raw text to append"
 KEY_FILE = "/secrets/upstream/key"
 FILE_KEY = {"key": {"value": {"file": KEY_FILE}}}
 
@@ -66,6 +67,11 @@ def to_kind(kind):
         d["kind"] = kind
         d["metadata"].pop("labels")
     return mutate
+
+
+def append_text(text):
+    """A mutation of the raw config.yaml, for what the YAML parser does not see."""
+    return lambda c: c.update({RAW: text})
 
 
 def set_(path, value):
@@ -182,6 +188,11 @@ CASES = [
     ("postStart hook", None, lambda d: container(d).update(lifecycle={"postStart": {"exec": {"command": ["/app/agentgateway"]}}}), "container field `lifecycle`"),
     ("config.xdsAddress", lambda c: c["config"].update(xdsAddress="http://xds.example.com"), None, "config key `xdsAddress`"),
     ("config.customFunctions", lambda c: c["config"].update(customFunctions="f() { true }"), None, "config key `customFunctions`"),
+    # Environment variables are expanded before the file is parsed.
+    ("variable in a route name", lambda c: route(c).update(name="mcp$R"), None, "has a `$`"),
+    ("variable as the client of both rules", lambda c: (policies(c)["authorization"]["rules"][0].update(require='jwt.azp in ["$C"] && "mcp-reader" in jwt.roles'), policies(c)["mcpAuthorization"]["rules"][0].update(require='jwt.azp in ["$C"]')), None, "has a `$`"),
+    ("variable as an allow rule's target", allow('"mcp-reader" in jwt.roles && mcp.tool.target == "${T}"'), None, "has a `$`"),
+    ("variable in a comment", append_text("# note $R\n"), None, "has a `$`"),
     # No gateway goes unchecked.
     ("no label, and no authentication", lambda c: route(c).pop("policies"), lambda d: d["metadata"].pop("labels"), "no mcpAuthentication"),
     ("gateway in a StatefulSet", None, to_kind("StatefulSet"), "outside a Deployment"),
@@ -210,7 +221,8 @@ def mutated(config_mutation, deploy_mutation):
         config_mutation(config)
     if deploy_mutation:
         deploy_mutation(deploy)
-    config_map["data"]["config.yaml"] = yaml.safe_dump(config)
+    raw = config.pop(RAW, "")
+    config_map["data"]["config.yaml"] = yaml.safe_dump(config) + raw
     return docs
 
 

@@ -21,6 +21,9 @@
 #   it is not mounted whole at /config, another volume is mounted there or below, there is an init
 #   container (a sidecar could run a second gateway), a container field outside the allowlist
 #   (`command`, `envFrom`, `lifecycle`), or XDS_ADDRESS, LOCAL_XDS_PATH or CA_ADDRESS;
+# - config.yaml has a `$` anywhere: agentgateway replaces $VAR with the container's environment before
+#   it parses the file, so an env value could add a route or widen a rule after this check. Comments
+#   count too, because a value with a newline ends the comment;
 # - a key of the `config` section is outside the allowlist (xdsAddress, localXdsPath and storage
 #   load config from elsewhere, customFunctions changes what a rule means);
 # - the admin API listens beyond localhost (config.adminAddr or ADMIN_ADDR), or `config.session`
@@ -404,7 +407,10 @@ for deploy in docs:
     if not config_map or "config.yaml" not in (config_map.get("data") or {}):
         errors.append(f"{name}: config ConfigMap with config.yaml not found in the render")
         continue
-    check_config(name, yaml.safe_load(config_map["data"]["config.yaml"]) or {}, secret_mounts(spec, containers))
+    text = config_map["data"]["config.yaml"]
+    if "$" in text:
+        errors.append(f"{name}: config.yaml has a `$` (agentgateway expands environment variables, in comments too)")
+    check_config(name, yaml.safe_load(text) or {}, secret_mounts(spec, containers))
 
 if not gateways:
     errors.append("no agentgateway Deployment in the render: nothing was checked")

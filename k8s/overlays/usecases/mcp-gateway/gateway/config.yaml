@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=https://agentgateway.dev/schema/config
 # The gateway of the use case: one route, /mcp, in front of server-everything. Resource server
 # only: the issuer mints the tokens, the gateway validates them (no clientId: that would turn on
 # the authorization-server proxy mode). The client's token is stripped before the upstream call.

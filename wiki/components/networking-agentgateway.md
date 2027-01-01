@@ -7,7 +7,7 @@ compiled_at: '2027-01-01'
 category: networking
 consumed_by:
 - overlays/usecases-mcp-gateway-gateway
-source_hash: fccee48dc3cb182f
+source_hash: 640f3e8e06f699c3
 source_last_commit: '2027-01-01'
 summary: "agentgateway \u2014 MCP gateway that puts MCP servers behind OAuth, for\
   \ any OIDC issuer"

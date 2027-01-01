@@ -114,6 +114,9 @@ anything else.
 - The process loads the checked file and nothing else: the component's own `args`, the `config` volume
   a plain ConfigMap mounted whole at `/config` with nothing over it, no `command`, `envFrom`,
   `lifecycle` or `initContainers`, and an allowlist of keys in the `config` section.
+- No `$` in `config.yaml`, not even in a comment. agentgateway replaces `$VAR` with the container's
+  environment before it parses the file, so the text that was checked would not be the text that runs.
+  Write the values out, and leave out the `yaml-language-server` schema comment.
 - Every agentgateway in the render is a checked Deployment, and there is at least one.
 - The admin API stays on localhost; `SESSION_KEY` comes from a Secret that must exist, and
   `config.session` is not set (a key in a ConfigMap is a key in git, and `disabled` turns

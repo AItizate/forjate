@@ -3,13 +3,13 @@ title: usecases-mcp-gateway-gateway
 kind: overlay
 sources:
 - k8s/overlays/usecases/mcp-gateway/gateway
-compiled_at: '2026-12-13'
+compiled_at: '2027-01-01'
 category: usecases
 parent: overlays/usecases-mcp-gateway
 consumed_by:
 - overlays/usecases-mcp-gateway
-source_hash: 509d3cdd2a6cd0e4
-source_last_commit: '2026-12-13'
+source_hash: 1b4de6bbe9d1f65e
+source_last_commit: '2027-01-01'
 summary: The component, placed in the use case namespace with this use case's config
 summary_source: derived
 ---
@@ -39,6 +39,7 @@ summary_source: derived
 ### Patches
 
 - `wait-for-issuer.yaml → ?`
+- `upstream-key.yaml → ?`
 
 ### Generated ConfigMaps
 

@@ -3,13 +3,13 @@ title: usecases-mcp-gateway-probe
 kind: overlay
 sources:
 - k8s/overlays/usecases/mcp-gateway/probe
-compiled_at: '2026-12-13'
+compiled_at: '2027-01-01'
 category: usecases
 parent: overlays/usecases-mcp-gateway
 consumed_by:
 - overlays/usecases-mcp-gateway
-source_hash: 30d40d3c419fa174
-source_last_commit: '2026-12-13'
+source_hash: 349677a554a2b3cf
+source_last_commit: '2027-01-01'
 summary: Test-only upstream in mcp-upstream, under the same NetworkPolicy as the real
   server
 summary_source: derived
@@ -32,10 +32,11 @@ summary_source: derived
 ### Declared resources
 
 - `probe.yaml`
+- `rbac.yaml`
 
 ### Kubernetes kinds
 
-`Deployment`, `Service`
+`Deployment`, `Role`, `RoleBinding`, `Service`
 
 ### Container images
 

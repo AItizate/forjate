@@ -36,7 +36,11 @@ finds public web pages from a query; returns links and snippets.
 
 _asked by: ai-engineering, architecture_
 
-**No component today.** Say so in the record, keep the requirement explicit and raise the gap as an open question or a later-stage risk.
+Single option today: `apps/search/searxng`. Prose may name it.
+
+| Component | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
+|---|---|---|---|---|---|---|---|---|
+| `apps/search/searxng` | crawl, walk | lab | single | none | restricted | internal | AGPL-3.0-or-later | Internal metasearch, JSON over HTTP without API keys. Queries go to public search engines, which can block the cluster's IP. No authentication, so keep it behind its network policy. The key arrives as `searxng-secret`. |
 
 ## `web-browsing`
 

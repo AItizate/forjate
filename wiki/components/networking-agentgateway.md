@@ -3,12 +3,12 @@ title: networking-agentgateway
 kind: component
 sources:
 - k8s/components/apps/networking/agentgateway
-compiled_at: '2026-12-13'
+compiled_at: '2027-01-01'
 category: networking
 consumed_by:
 - overlays/usecases-mcp-gateway-gateway
-source_hash: 3c1d4099dd4179c1
-source_last_commit: '2026-12-13'
+source_hash: 0e0fffce1028228b
+source_last_commit: '2027-01-01'
 summary: "agentgateway \u2014 MCP gateway that puts MCP servers behind OAuth, for\
   \ any OIDC issuer"
 summary_source: derived

@@ -1,0 +1,14 @@
+# SearXNG — internal metasearch: GET /search?q=...&format=json for other pods
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml
+
+# Overlays swap the settings with `behavior: replace` on this same name. The
+# hash suffix recreates the pod on every config change.
+configMapGenerator:
+  - name: searxng-config
+    files:
+      - settings.yml

@@ -1,0 +1,43 @@
+# Merged over the image's defaults. Replace it in the overlay.
+# server.secret_key is absent on purpose: it comes from SEARXNG_SECRET.
+use_default_settings:
+  engines:
+    # Everything else is dropped. These answered without an API key.
+    keep_only:
+      - duckduckgo
+      - google cse
+      - yahoo
+      - stackoverflow
+      - github
+      - arxiv
+
+general:
+  enable_metrics: false
+
+search:
+  # Upstream ships html only, and then format=json returns 403.
+  formats:
+    - html
+    - json
+  autocomplete: ""
+  favicon_resolver: ""
+
+server:
+  # Internal clients are scripts, which bot detection exists to block. It also
+  # needs Valkey. Do not publish this Service without turning it on.
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+valkey:
+  url: false
+
+# This map replaces the default plugin list.
+plugins:
+  searx.plugins.tracker_url_remover.SXNGPlugin:
+    active: true
+
+engines:
+  # Off by default upstream.
+  - name: yahoo
+    disabled: false

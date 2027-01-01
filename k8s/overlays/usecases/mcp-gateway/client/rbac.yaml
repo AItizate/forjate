@@ -1,5 +1,6 @@
-# The seed Job creates Secret agentgateway-session (the gateway's session key) at test time, so
-# no key is ever committed. It may create Secrets and read only that one.
+# The seed Job creates Secrets agentgateway-session (the gateway's session key) and
+# probe-upstream-key (the keyed upstream's key) at test time, so no key is ever committed. It may
+# create Secrets and read only those two (../probe/rbac.yaml: the same in mcp-upstream).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -16,7 +17,7 @@ rules:
     verbs: ["create"]
   - apiGroups: [""]
     resources: ["secrets"]
-    resourceNames: ["agentgateway-session"]
+    resourceNames: ["agentgateway-session", "probe-upstream-key"]
     verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

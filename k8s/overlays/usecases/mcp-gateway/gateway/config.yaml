@@ -81,6 +81,8 @@ binds:
                   - allow: '"mcp-writer" in jwt.roles && mcp.tool.target == "everything" && mcp.tool.name in ["echo", "get-sum"]'
                   # Test-only target (probe/): shows verify what reaches an upstream.
                   - allow: '"mcp-writer" in jwt.roles && mcp.tool.target == "probe" && mcp.tool.name in ["headers", "egress"]'
+                  # Test-only target too: the probe again, as an upstream with its own key.
+                  - allow: '"mcp-writer" in jwt.roles && mcp.tool.target == "keyed" && mcp.tool.name in ["credential"]'
             backends:
               - mcp:
                   prefixMode: always
@@ -91,3 +93,13 @@ binds:
                     - name: probe
                       mcp:
                         host: http://probe.mcp-upstream.svc.cluster.local:8080/mcp
+                    # An upstream with its own key: a file from a Secret (upstream-key.yaml), on this
+                    # target only, so no other target receives it.
+                    - name: keyed
+                      mcp:
+                        host: http://probe.mcp-upstream.svc.cluster.local:8080/keyed
+                      policies:
+                        backendAuth:
+                          key:
+                            value:
+                              file: /secrets/probe/key

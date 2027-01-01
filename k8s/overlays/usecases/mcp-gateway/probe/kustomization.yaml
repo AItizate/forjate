@@ -6,6 +6,7 @@ namespace: mcp-upstream
 
 resources:
   - probe.yaml
+  - rbac.yaml
 
 configMapGenerator:
   - name: probe

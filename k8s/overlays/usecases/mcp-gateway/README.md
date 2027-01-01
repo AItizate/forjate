@@ -23,11 +23,11 @@ label).
 
 | Piece | Namespace | What it is |
 |---|---|---|
-| `agentgateway` | `uc-mcp-gateway` | the component, with [`gateway/config.yaml`](gateway/config.yaml): one route `/mcp` with `csrf`, issuer, audience `https://mcp.example.com/mcp`, client `mcp-client` (claim `azp`), roles `mcp-reader` (tool `echo`) and `mcp-writer` (`echo`, `get-sum`, and the probe's tools) |
+| `agentgateway` | `uc-mcp-gateway` | the component, with [`gateway/config.yaml`](gateway/config.yaml): one route `/mcp` with `csrf`, issuer, audience `https://mcp.example.com/mcp`, client `mcp-client` (claim `azp`), roles `mcp-reader` (tool `echo`) and `mcp-writer` (`echo`, `get-sum`, and the probe's tools). The target `keyed` has its own upstream key, a file from a Secret ([`gateway/upstream-key.yaml`](gateway/upstream-key.yaml)) |
 | `issuer` | `uc-mcp-gateway` | [`issuer.mjs`](issuer/issuer.mjs), a throwaway token issuer in plain Node: an RSA key generated in memory at start, its JWKS on `:8080`, a `/mint` endpoint on `:8081` that only the test Jobs reach. **Test only.** |
 | `everything` | `mcp-upstream` | the MCP reference server `@modelcontextprotocol/server-everything` 2.4.1 in Streamable HTTP mode, built by the runner from [`everything/`](everything/Dockerfile) (lockfile pinned by integrity, no npm at runtime) |
-| `probe` | `mcp-upstream` | [`probe.mjs`](probe/probe.mjs), a test-only MCP server: tool `headers` names the credential and identity headers that reached it, tool `egress` tries DNS, the Kubernetes API and a public address. **Test only.** |
-| `mcp-gateway-seed` | `uc-mcp-gateway` | creates Secret `agentgateway-session` with a random key through the Kubernetes API ([`client/rbac.yaml`](client/rbac.yaml): create Secrets, read only that one), then waits until the issuer serves its JWKS and the gateway answers `401`. The gateway pod waits for that Secret; no key is ever committed |
+| `probe` | `mcp-upstream` | [`probe.mjs`](probe/probe.mjs), a test-only MCP server: tool `headers` names the credential and identity headers that reached it, tool `egress` tries DNS, the Kubernetes API and a public address; on `/keyed`, tool `credential` says whether the call carried that upstream's own key. **Test only.** |
+| `mcp-gateway-seed` | `uc-mcp-gateway` | creates Secrets `agentgateway-session` and `probe-upstream-key` (the latter also in `mcp-upstream`) with random keys through the Kubernetes API ([`client/rbac.yaml`](client/rbac.yaml), [`probe/rbac.yaml`](probe/rbac.yaml): create Secrets, read only those), then waits until the issuer serves its JWKS, the gateway answers `401` and its upstreams are up. The pods wait for their Secrets; no key is ever committed |
 | `mcp-gateway-verify` | `uc-mcp-gateway` | the checks below ([`client.mjs`](client/client.mjs)) |
 
 The gateway waits for the issuer before it starts ([`gateway/wait-for-issuer.yaml`](gateway/wait-for-issuer.yaml)):
@@ -42,25 +42,27 @@ Every check runs; verify exits 0 only if all pass.
 2. The protected resource metadata names the issuer as the only authorization server, the explicit
    `resource`, and no `offline_access`.
 3. A writer token: `initialize` 200, `tools/list` holds exactly `echo`, `get-sum` and the probe's
-   two tools, and `tools/call echo` reaches the server through the gateway.
+   three tools, and `tools/call echo` reaches the server through the gateway.
 4. A reader token: `tools/list` holds `echo` only, and a call to `get-sum` is refused.
 5. The upstream never sees the client's `Authorization`, cookies or the `x-forwarded-*`/`x-user`
    headers the client sent (the probe's `headers` tool). With `backendAuth.passthrough` on the
-   route this check fails.
-6. The upstream has no egress: DNS, the Kubernetes API and `1.1.1.1:443` are all blocked (the
+   target this check fails.
+6. An upstream with its own key (`backendAuth.key.value.file` on the target) gets exactly that key
+   in `Authorization`, and neither the client's token nor its identity headers.
+7. The upstream has no egress: DNS, the Kubernetes API and `1.1.1.1:443` are all blocked (the
    probe's `egress` tool). Without `mcp-upstream`'s NetworkPolicy this check fails.
-7. A request with a cross-site `Origin` gets `403`, even with a valid token (`csrf`).
-8. Rejected with `401`: wrong audience, wrong issuer, expired, signed by a key the issuer never
+8. A request with a cross-site `Origin` gets `403`, even with a valid token (`csrf`).
+9. Rejected with `401`: wrong audience, wrong issuer, expired, signed by a key the issuer never
    published.
-9. Rejected with `403` at `initialize`: a client that is not allowed, a user with no role of this
-   gateway, a token with no roles claim.
-10. The server cannot be reached without the gateway: a direct call from the Jobs' namespace is
+10. Rejected with `403` at `initialize`: a client that is not allowed, a user with no role of this
+    gateway, a token with no roles claim.
+11. The server cannot be reached without the gateway: a direct call from the Jobs' namespace is
     refused by `mcp-upstream`'s NetworkPolicy (the Jobs' own egress allows it, so it is the
     upstream's policy that stops it). Deleting that policy makes this check fail.
 
 Nothing in the logs is secret: the Jobs print status codes, tool names and check results, never a
-token or key. The issuer's key exists only in its pod's memory; the session key only in the
-Secret the seed creates.
+token or key. The issuer's key exists only in its pod's memory; the session key and
+the upstream key only in the Secrets the seed creates.
 
 ## NetworkPolicies
 

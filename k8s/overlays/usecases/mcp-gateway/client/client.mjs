@@ -1,5 +1,5 @@
-// The test client of the mcp-gateway use case: `seed` creates the gateway's session key and waits
-// until the issuer and the gateway answer, `verify` proves the gateway's claims. Node standard
+// The test client of the mcp-gateway use case: `seed` creates the session key and the keyed
+// upstream's key and waits until the issuer, the gateway and its upstreams answer, `verify` proves the gateway's claims. Node standard
 // library only. It never prints a token or a key: only status codes, tool names and check results.
 import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -117,39 +117,51 @@ async function waitForNetwork() {
   throw new Error("the gateway or the issuer never answered");
 }
 
-// Secret agentgateway-session, created once with a random key; the gateway pod waits for it.
-async function ensureSessionKey() {
+// A Secret with one value, `key`, created once; returns the value it holds.
+async function ensureSecret(ns, name, value) {
   const sa = "/var/run/secrets/kubernetes.io/serviceaccount";
-  const ns = readFileSync(`${sa}/namespace`, "utf8").trim();
   const api = `https://${process.env.KUBERNETES_SERVICE_HOST}:${process.env.KUBERNETES_SERVICE_PORT}/api/v1/namespaces/${ns}/secrets`;
   const headers = { authorization: `Bearer ${readFileSync(`${sa}/token`, "utf8").trim()}`, "content-type": "application/json" };
-  const existing = await fetch(`${api}/agentgateway-session`, { headers, signal: AbortSignal.timeout(10000) });
+  const existing = await fetch(`${api}/${name}`, { headers, signal: AbortSignal.timeout(10000) });
   if (existing.status === 200) {
-    console.log("seed: session-key Secret already exists");
-    return;
+    console.log(`seed: Secret ${ns}/${name} already exists`);
+    return Buffer.from((await existing.json()).data.key, "base64").toString();
   }
-  if (existing.status !== 404) throw new Error(`reading the session-key Secret answered ${existing.status}`);
+  if (existing.status !== 404) throw new Error(`reading Secret ${name} answered ${existing.status}`);
   const created = await fetch(api, {
     method: "POST",
     headers,
-    body: JSON.stringify({ apiVersion: "v1", kind: "Secret", metadata: { name: "agentgateway-session" }, type: "Opaque", stringData: { key: randomBytes(32).toString("hex") } }),
+    body: JSON.stringify({ apiVersion: "v1", kind: "Secret", metadata: { name }, type: "Opaque", stringData: { key: value } }),
     signal: AbortSignal.timeout(10000),
   });
-  if (created.status !== 201) throw new Error(`creating the session-key Secret answered ${created.status}`);
-  console.log("seed: created the session-key Secret (random 32-byte key)");
+  if (created.status !== 201) throw new Error(`creating Secret ${name} answered ${created.status}`);
+  console.log(`seed: created Secret ${ns}/${name} (random 32-byte key)`);
+  return value;
+}
+
+// The gateway's session key, and the keyed upstream's key for both the gateway and the probe.
+async function ensureSecrets() {
+  const ns = readFileSync("/var/run/secrets/kubernetes.io/serviceaccount/namespace", "utf8").trim();
+  await ensureSecret(ns, "agentgateway-session", randomBytes(32).toString("hex"));
+  const key = await ensureSecret(ns, "probe-upstream-key", randomBytes(32).toString("hex"));
+  await ensureSecret("mcp-upstream", "probe-upstream-key", key);
 }
 
 async function seed() {
-  await waitFor("the Kubernetes API", ensureSessionKey);
+  await waitFor("the Kubernetes API", ensureSecrets);
   for (let attempt = 1; attempt <= 60; attempt++) {
     try {
       const jwks = await fetch(`${ISSUER}/jwks`, { signal: AbortSignal.timeout(3000) });
       const gateway = await post(GATEWAY, {}, {}, 3000);
       if (jwks.status === 200 && gateway.status === 401) {
         console.log("seed: issuer serves its JWKS and the gateway answers 401 without a token");
-        return;
+        // The gateway fails closed while any target is down: wait for the upstreams too.
+        const { status } = await session(await mint({ ...good, roles: ["mcp-writer"] }));
+        if (status === 200) return;
+        console.log(`seed: waiting for the upstreams (initialize ${status})`);
+      } else {
+        console.log(`seed: waiting (jwks ${jwks.status}, gateway ${gateway.status})`);
       }
-      console.log(`seed: waiting (jwks ${jwks.status}, gateway ${gateway.status})`);
     } catch (err) {
       console.log(`seed: waiting (${err.cause?.code ?? err.name})`);
     }
@@ -206,7 +218,7 @@ async function verify() {
   await check("writer: initialize 200 and tools/list holds only its named tools", async () => {
     const names = await toolNames(writer);
     expect(names !== null, "initialize failed");
-    const want = ["everything_echo", "everything_get-sum", "probe_egress", "probe_headers"];
+    const want = ["everything_echo", "everything_get-sum", "keyed_credential", "probe_egress", "probe_headers"];
     expect(JSON.stringify(names) === JSON.stringify(want), `tools ${JSON.stringify(names)}`);
     echoName = "everything_echo";
     return names.join(", ");
@@ -235,6 +247,13 @@ async function verify() {
     const { seen } = await toolJson(writer, "probe_headers", spoofed);
     expect(Array.isArray(seen) && seen.length === 0, `upstream saw ${JSON.stringify(seen)}`);
     return "none of authorization, cookie, x-forwarded-*, x-user";
+  });
+
+  await check("an upstream with its own key gets that key and never the client's token", async () => {
+    const spoofed = { cookie: "session=client", "x-forwarded-user": "someone-else" };
+    const { authorization, others } = await toolJson(writer, "keyed_credential", spoofed);
+    expect(authorization === "own key" && others.length === 0, `upstream saw authorization: ${authorization}, others ${JSON.stringify(others)}`);
+    return "Authorization is the upstream's own key";
   });
 
   await check("the upstream has no egress (DNS, Kubernetes API, public address)", async () => {

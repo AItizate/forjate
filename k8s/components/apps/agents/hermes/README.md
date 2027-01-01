@@ -2,14 +2,14 @@
 
 > [Hermes Agent](https://github.com/NousResearch/hermes-agent) (Nous Research) running in the cluster, talking to a local OpenAI-compatible model server. Every capability beyond chat is opt-in and least-privilege.
 
-**Status: work in progress on `feat/agents/hermes`.** Sections marked _unverified_ were not exercised yet. Everything below was checked against the image pinned in `deployment.yaml` (v2026.9.24); the project website documents keys this image does not implement, so the image's own code is the reference.
+**Status: work in progress on `feat/agents/hermes`.** Sections marked _unverified_ were not exercised yet. Everything below was checked against the image pinned in `deployment.yaml` (v1.1.2); the project website documents keys an image may not implement, so the image's own code is the reference. Line numbers in the sections below are from the previous pin (v2026.9.24); the behaviour they describe was re-tested on v1.1.2 where the text says so.
 
 ## What the base ships
 
 - A `Deployment` (one replica, `Recreate`), a `ServiceAccount`, a PVC for `/opt/data` and a ConfigMap of config fragments.
 - **No namespace, no Service, no Role, no token mounted.** The overlay picks the namespace. The health endpoint listens on the loopback only.
 - Runs as UID 10000 with a read-only root filesystem, all capabilities dropped and `seccomp: RuntimeDefault`. Verified under Pod Security Admission `restricted` on k3d.
-- Image pinned by digest (`nousresearch/hermes-agent` v2026.9.24).
+- Image pinned by digest (`nousresearch/hermes-agent` v1.1.2).
 - Safe defaults in `config.d/00-base.yaml`:
   - The toolsets that execute code, touch files, reach the web or change Home Assistant are off. The agent can talk to the model and keep notes, nothing else.
   - Writes to `MEMORY.md`, `USER.md` and skills wait for a person (see "Human confirmation").
@@ -110,8 +110,8 @@ This is the part to read before enabling anything that acts.
 - **Terminal commands.** `approvals.mode: manual` asks before a dangerous command, and `approvals.deny` blocks command globs. The terminal toolset is off by default, so this is a second line.
 - **Memory and skills.** `memory.write_approval: true` and `skills.write_approval: true` (both on in the base) keep the agent's writes to `MEMORY.md`, `USER.md` and skills out of effect. In a gateway session the write is staged under `/opt/data/pending/` and a person applies it from the chat with `/memory approve <id>` (or `reject <id>`; `/skills` for skills). Who may run those commands was not verified.
 - **MCP tools.** `mcp_servers.<name>.trust: untrusted` asks a person before running any tool of that server (`tools/mcp_tool_handlers.py`, `_trust_gate_check`). It fails closed: if the approval system is unavailable the call is blocked. It does **not** apply to a tool the server itself declares with `readOnlyHint: true`, and a tool with no hint is treated as write-capable, so the gate is only as honest as the server's annotations. The prompt shows the tool name only, not its arguments, so a person approves "run `x`", not "run `x` with these values". Where the prompt appears for a gateway session (Telegram) was not verified.
-- **Everything else has no confirmation.** `approvals.tools` and `approvals.approvers`, described on the project website, **do not exist in this image**: no code reads them. No other per-tool gate was found.
-  - **Home Assistant:** its `ha_call_service` tool changes the house and nothing asks before it runs. The `homeassistant` toolset is therefore off in the base. If you need Home Assistant, use an MCP server with `trust: untrusted` and only read tools in `tools.include`; do not enable the toolset.
+- **Everything else has no confirmation.** `approvals.tools` (allow, ask or deny per tool, from v1.1.0 on) exists in this image but is **not used by the base** and its effect was not exercised here; `approvals.approvers` does not exist. Until a layer configures rules, no other per-tool gate exists.
+  - **Home Assistant:** since v1.0 it is no longer in the image: it is a catalog plugin (`homeassistant`, with `ha_call_service`) that Hermes installs from GitHub at runtime, which the read-only root filesystem, `allow_lazy_installs: false` and the network policy all refuse. Keep it that way. The `homeassistant` toolset stays in the disabled list of the base for older images. If you need Home Assistant, use an MCP server with `trust: untrusted` and only read tools in `tools.include`; do not enable the toolset.
   - **Holographic memory** (if a layer enables it): `fact_store` writes facts with no approval. `write_approval` covers the built-in files only, and `auto_extract` should stay `false`.
 - The consequence is the design rule: **what must not happen without a person must not be given to the agent.**
 
@@ -149,7 +149,7 @@ Limits, stated plainly:
 
 Status: **open, documented, not mitigated by this component.** Decided on purpose; it is recorded here so an adopter can choose otherwise.
 
-**What happens.** When the Telegram layer is on and the model's answer contains a remote image (`![alt](https://host/x.png?d=...)`, `<img src=...>`, or a `.gif`), the gateway hands that URL to Telegram: `sendMediaGroup` for images and `sendAnimation` for GIFs (`plugins/platforms/telegram/adapter.py:5273`, `:5285`; `send_photo` is only the single-image fallback, `:5423`). A URL or link in the text is sent in a `sendMessage` without `link_preview_options`, so Telegram builds a preview. In both cases **Telegram's servers** fetch the URL. The pod never opens that connection, so the `network-policy` piece does not see it and cannot block it. The SSRF filter (`is_safe_url`) only guards the single-image path (`:5416`) and lets public URLs through anyway.
+**What happens.** When the Telegram layer is on and the model's answer contains a remote image (`![alt](https://host/x.png?d=...)`, `<img src=...>`, or a `.gif`), the gateway hands that URL to Telegram: `sendMediaGroup` for images and `sendAnimation` for GIFs (`plugins/platforms/telegram/adapter.py:5273`, `:5285` in v2026.9.24; `send_photo` is only the single-image fallback, `:5423`). A URL or link in the text is sent in a `sendMessage` without `link_preview_options`, so Telegram builds a preview. In both cases **Telegram's servers** fetch the URL. The pod never opens that connection, so the `network-policy` piece does not see it and cannot block it. The SSRF filter (`is_safe_url`) only guards the single-image path (`:5416`) and lets public URLs through anyway.
 
 **When it matters.** Only when both hold in the same instance: the agent reads content an attacker can write (web, e-mail, a shared chat) **and** it holds private data in its context or memory. Injected text then tells the model to put the data in the query string of an image URL, and the fetch delivers it to the attacker's host. An instance that reads only trusted input, or holds nothing private, has nothing to leak this way. This is the reason for "one instance per trust level" in the threat model.
 
@@ -159,7 +159,18 @@ Status: **open, documented, not mitigated by this component.** Decided on purpos
 - A plugin on the `transform_llm_output` hook (`hermes_cli/plugins.py:111`; applied to the final answer before the gateway extracts images, `agent/turn_finalizer.py:451-481`) that removes remote image syntax. It needs `plugins.enabled` to list it and its files under `$HERMES_HOME/plugins/<name>/` (for example from a ConfigMap). This component does not ship one.
 - Not having both halves in one instance: no web or mail reading on the instance that holds the personal memory.
 
-**What was tested, and what was not.** Against a fake local Telegram Bot API (through `telegram.extra.base_url`) and a fake model, on the pinned image: an answer with `.png`, `.gif` and text links produced `sendMediaGroup`, `sendAnimation` and a `sendMessage` without `link_preview_options` carrying the URLs; with `disable_link_previews: true` the `sendMessage` carried the disabling option and the images still went out; with a throwaway plugin of about ten lines on `transform_llm_output` no image call was made and the image was replaced by a placeholder. Not tested: the real Telegram (that its servers fetch these URLs is the Bot API's documented behaviour, not observed here), cron and background-task deliveries, streamed answers, and any plugin beyond that throwaway one.
+**What was tested, and what was not.** Against a fake local Telegram Bot API (through `telegram.extra.base_url`) and a fake model, on the previous pin (v2026.9.24) and again on v1.1.2 for the `.png`, `.gif` and text-link case (same `sendMediaGroup`, `sendAnimation` and `sendMessage`): an answer with `.png`, `.gif` and text links produced `sendMediaGroup`, `sendAnimation` and a `sendMessage` without `link_preview_options` carrying the URLs; with `disable_link_previews: true` the `sendMessage` carried the disabling option and the images still went out; with a throwaway plugin of about ten lines on `transform_llm_output` no image call was made and the image was replaced by a placeholder. Not tested: the real Telegram (that its servers fetch these URLs is the Bot API's documented behaviour, not observed here), cron and background-task deliveries, streamed answers, and any plugin beyond that throwaway one.
+
+## Upgrading the image
+
+v1.1.2 replaced v2026.9.24 (the project changed its numbering). What the move changes for this component, measured with the same config on both images:
+
+- **Memory:** an idle gateway holds about 430 MiB instead of 270 MiB (peak 441 against 307). The requests (512Mi) and the limit (2Gi) still fit.
+- **Start:** `/health` answers after 15-19 s instead of 7-10 s. The startup probe allows 150 s.
+- **Config:** every start migrates the schema again (`0 -> 69`), because the init container rewrites `config.yaml` without a version. The backups it takes have fixed names, so the volume does not grow. `state.db` moves from schema 30 to 35 the first time.
+- **Network at boot:** the new image resolves no external host when idle; the old one looked up five (GitHub, the project site, its portal and an aggregator) even with updates and telemetry off.
+- **Going back:** the old image starts on a volume the new one migrated and reads its sessions, pending memory writes and MCP tokens (four switches in a row, no unclean shutdown). Snapshot the PVC first anyway.
+- **Telegram:** pending updates are no longer dropped at start (`drop_pending_updates=false`), so messages sent while the pod was down are answered after a restart.
 
 ## Verified and not verified
 
@@ -175,6 +186,8 @@ Not verified:
 
 - A round trip against a real model server, and a model reload longer than 120 s.
 - Who may run `/memory approve`.
+- The MCP trust gate and `approvals.tools` on v1.1.2 in a gateway session: the test did not conclude (the fake model's MCP calls never reached the server or returned a result). The code of the gate exists in the image (`tools/mcp/policy.py`).
+- Device login and token renewal were exercised against a local issuer on both pins, and the old image refreshed tokens written by the new one; the tests used v1.1.3 and v2026.9.24, not v1.1.2 itself.
 - The Telegram, Home Assistant, Kubernetes MCP and e-mail layers.
 - Whether `session_search` and `todo` should appear as tools (they do not, in the base).
 

@@ -7,7 +7,7 @@ compiled_at: '2027-01-01'
 category: agents
 consumed_by:
 - overlays/usecases-hermes-llama-swap-agent
-source_hash: e1a0105a0001f916
+source_hash: e1eb28453e58f030
 source_last_commit: '2027-01-01'
 summary: deploys `&image`
 summary_source: derived
@@ -46,9 +46,9 @@ summary_source: derived
 
 ## Notes
 
-Interpretation, not declared facts. Source: the component README and the tests recorded in commits `c56d5c7` and `adc0bc6` (pinned image v2026.9.24, k3d and a fake Telegram Bot API).
+Interpretation, not declared facts. Source: the component README and the tests recorded in commits `c56d5c7` and `adc0bc6` (pinned image v1.1.2 since the upgrade commit; v2026.9.24 before, k3d and a fake Telegram Bot API).
 
 - **Accepted risk, open by the maintainer's decision.** Remote images and link previews in an answer are delivered to Telegram as URLs; Telegram's servers fetch them, so the pod's NetworkPolicy never sees the request. It matters only when one instance both reads untrusted content and holds private data. Mitigations exist (`telegram.disable_link_previews`, a `transform_llm_output` plugin) and are **not** applied. Tested against a fake Telegram API only; the real Telegram, cron deliveries and streaming were not tested. Details in the README section "Accepted risk: remote images and link previews".
-- **Confirmations are narrow.** Terminal commands (`approvals.mode`), memory and skill writes (`write_approval`) and MCP tools of a `trust: untrusted` server (only tools without `readOnlyHint: true`; the prompt shows the tool name, not its arguments; fails closed). Nothing else asks. `approvals.tools` and `approvals.approvers` from the project website do not exist in this image.
+- **Confirmations are narrow.** Terminal commands (`approvals.mode`), memory and skill writes (`write_approval`) and MCP tools of a `trust: untrusted` server (only tools without `readOnlyHint: true`; the prompt shows the tool name, not its arguments; fails closed). Nothing else asks. `approvals.tools` exists since v1.1.0 but the base does not use it; `approvals.approvers` does not exist.
 - **Shutdown.** The entrypoint is wrapped in `sh -c` with a `trap` that forwards SIGTERM; without it the pod was SIGKILLed after the grace period and the next start could crash-loop on a stale host lock. After a SIGTERM the pod exits 143.
 - **Shape.** No namespace, no Service, no reference overlay; read-only RBAC and the NetworkPolicy are opt-in Components. Telegram, Home Assistant, Holographic memory, voice and e-mail layers are not part of the component yet.

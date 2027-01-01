@@ -42,7 +42,7 @@ spec:
         # file-name order, into it. Dicts are merged, lists are replaced. Edits
         # made with `hermes config set` do not survive a restart: git is the source.
         - name: merge-config
-          image: &image docker.io/nousresearch/hermes-agent@sha256:fca358f12efd65bfaaca05884166f15c0e2788375ca30d77061ac1ebc96452b7 # v2026.9.24
+          image: &image docker.io/nousresearch/hermes-agent@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312 # v1.1.2
           command:
             - /opt/hermes/.venv/bin/python
             - -c

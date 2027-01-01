@@ -552,6 +552,19 @@ components:
     data_classes: []
     licence: Apache-2.0
     notes: Ingress, RBAC and token for the upstream dashboard; the dashboard itself is deployed by base or the tenant.
+  apps/search/obscura:
+    stages: [crawl, walk]
+    capabilities: []
+    maturity: lab
+    gpu_required: none
+    ha: single
+    psa_restricted: true
+    secrets:
+      takes: env
+    data_classes: [internal]
+    licence: Apache-2.0
+    notes: Headless browser as an MCP server; an agent opens, reads and acts on web pages. One browser session per instance, so one instance per client. The token arrives as `obscura-secret`. Its tools carry no readOnlyHint.
+    wiring: {protocol: http}
   apps/storage/longhorn:
     stages: [walk, run]
     capabilities: [block-storage]

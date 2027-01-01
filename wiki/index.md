@@ -1,7 +1,7 @@
 ---
 title: index
 kind: index
-compiled_at: '2026-12-25'
+compiled_at: '2027-01-01'
 ---
 
 # Forjate wiki — index
@@ -31,7 +31,7 @@ The foundation every tenant inherits.
 
 ## Components
 
-88 pages. Optional building blocks an overlay can activate.
+90 pages. Optional building blocks an overlay can activate.
 
 ### agents
 
@@ -171,6 +171,11 @@ The foundation every tenant inherits.
 ### rbac
 
 - [rbac](components/rbac.md) — declares `ClusterRole`, `ClusterRoleBinding`, `ServiceAccount` · used by 1
+
+### search
+
+- [search-obscura](components/search-obscura.md) — deploys `docker.io/h4ckf0r0day/obscura:0.3.0@sha256:8c6e2fb1af6cf9f87285b84ee2f4d1205e922dc27b5eb81d454136046a326cdd` · unused in this repo
+  - [search-obscura-network-policy](components/search-obscura-network-policy.md) — Optional NetworkPolicy for Obscura: labelled clients in, DNS and public IPv4 out · unused in this repo
 
 ### security
 

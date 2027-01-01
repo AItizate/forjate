@@ -1,7 +1,7 @@
 {
   "apiVersion": "forjate.io/v0",
   "kind": "Catalog",
-  "compiled_at": "2026-12-25",
+  "compiled_at": "2027-01-01",
   "stages": [
     "crawl",
     "walk",
@@ -5032,6 +5032,123 @@
       "notes": "Encrypted SealedSecrets committed next to the overlay; the floor for secrets in git from Walk. The controller key is the single point of loss — its backup is a devops gate.",
       "curated": true,
       "namespace_how": "remote",
+      "wiring": {
+        "service": null,
+        "port": null,
+        "protocol": "tcp",
+        "label": null,
+        "workload": null,
+        "secret": null,
+        "placeholder_secrets": [],
+        "config": null,
+        "ingress": null,
+        "gpu_limit": false,
+        "hostpath": false,
+        "hostpath_volumes": [],
+        "secret_mounted": false,
+        "sizing": null,
+        "extra_ports": {}
+      }
+    },
+    {
+      "path": "apps/search/obscura",
+      "name": "search-obscura",
+      "category": "search",
+      "wiki": "wiki/components/search-obscura.md",
+      "summary": "deploys `docker.io/h4ckf0r0day/obscura:0.3.0@sha256:8c6e2fb1af6cf9f87285b84ee2f4d1205e922dc27b5eb81d454136046a326cdd`",
+      "images": [
+        "docker.io/h4ckf0r0day/obscura:0.3.0@sha256:8c6e2fb1af6cf9f87285b84ee2f4d1205e922dc27b5eb81d454136046a326cdd"
+      ],
+      "kinds": [
+        "Deployment",
+        "Service"
+      ],
+      "composes": [],
+      "remote_refs": [],
+      "consumed_by": [],
+      "parent": null,
+      "stages": [
+        "crawl",
+        "walk"
+      ],
+      "capabilities": [],
+      "maturity": "lab",
+      "gpu_required": "none",
+      "ha": "single",
+      "psa_restricted": true,
+      "secrets": {
+        "takes": "env"
+      },
+      "data_classes": [
+        "internal"
+      ],
+      "licence": "Apache-2.0",
+      "notes": "Headless browser as an MCP server; an agent opens, reads and acts on web pages. One browser session per instance, so one instance per client. The token arrives as `obscura-secret`. Its tools carry no readOnlyHint.",
+      "wiring": {
+        "service": "obscura-service",
+        "port": 3000,
+        "protocol": "http",
+        "label": "obscura",
+        "workload": {
+          "kind": "Deployment",
+          "name": "obscura",
+          "container": "obscura"
+        },
+        "secret": {
+          "name": "obscura-secret",
+          "keys": [
+            "OBSCURA_MCP_TOKEN"
+          ]
+        },
+        "placeholder_secrets": [],
+        "config": null,
+        "ingress": null,
+        "gpu_limit": false,
+        "hostpath": false,
+        "hostpath_volumes": [],
+        "secret_mounted": true,
+        "sizing": null,
+        "extra_ports": {}
+      },
+      "curated": true,
+      "psa_level": "restricted",
+      "namespace": null,
+      "namespace_how": null
+    },
+    {
+      "path": "apps/search/obscura/network-policy",
+      "name": "search-obscura-network-policy",
+      "category": "search",
+      "wiki": "wiki/components/search-obscura-network-policy.md",
+      "summary": "Optional NetworkPolicy for Obscura: labelled clients in, DNS and public IPv4 out",
+      "images": [],
+      "kinds": [
+        "NetworkPolicy"
+      ],
+      "composes": [],
+      "remote_refs": [],
+      "consumed_by": [],
+      "parent": "components/search-obscura",
+      "stages": [
+        "crawl",
+        "walk",
+        "run"
+      ],
+      "capabilities": [],
+      "maturity": "lab",
+      "gpu_required": "unknown",
+      "ha": "unknown",
+      "psa_restricted": "unknown",
+      "secrets": {
+        "takes": "unknown"
+      },
+      "data_classes": [
+        "internal"
+      ],
+      "curated": false,
+      "psa_level": "n/a",
+      "namespace": null,
+      "namespace_how": null,
       "wiring": {
         "service": null,
         "port": null,

@@ -5184,6 +5184,125 @@
       }
     },
     {
+      "path": "apps/search/searxng",
+      "name": "search-searxng",
+      "category": "search",
+      "wiki": "wiki/components/search-searxng.md",
+      "summary": "SearXNG — internal metasearch: GET /search?q=...&format=json for other pods",
+      "images": [
+        "docker.io/searxng/searxng:2026.12.29-66aa12c6f@sha256:98cd9865379b7e9140baffe5f2f6682a707ace5360c1f8dc4b47ae94f3790fa8"
+      ],
+      "kinds": [
+        "Deployment",
+        "Service"
+      ],
+      "composes": [],
+      "remote_refs": [],
+      "consumed_by": [],
+      "parent": null,
+      "stages": [
+        "crawl",
+        "walk"
+      ],
+      "capabilities": [
+        "web-search"
+      ],
+      "maturity": "lab",
+      "gpu_required": "none",
+      "ha": "single",
+      "psa_restricted": true,
+      "secrets": {
+        "takes": "env"
+      },
+      "data_classes": [
+        "internal"
+      ],
+      "licence": "AGPL-3.0-or-later",
+      "notes": "Internal metasearch, JSON over HTTP without API keys. Queries go to public search engines, which can block the cluster's IP. No authentication, so keep it behind its network policy. The key arrives as `searxng-secret`.",
+      "wiring": {
+        "service": "searxng-service",
+        "port": 8080,
+        "protocol": "http",
+        "label": "searxng",
+        "workload": {
+          "kind": "Deployment",
+          "name": "searxng",
+          "container": "searxng"
+        },
+        "secret": {
+          "name": "searxng-secret",
+          "keys": [
+            "SEARXNG_SECRET"
+          ]
+        },
+        "placeholder_secrets": [],
+        "config": null,
+        "ingress": null,
+        "gpu_limit": false,
+        "hostpath": false,
+        "hostpath_volumes": [],
+        "secret_mounted": true,
+        "sizing": null,
+        "extra_ports": {}
+      },
+      "curated": true,
+      "psa_level": "restricted",
+      "namespace": null,
+      "namespace_how": null
+    },
+    {
+      "path": "apps/search/searxng/network-policy",
+      "name": "search-searxng-network-policy",
+      "category": "search",
+      "wiki": "wiki/components/search-searxng-network-policy.md",
+      "summary": "SearXNG network policy — applied on top of search/searxng via components:",
+      "images": [],
+      "kinds": [
+        "NetworkPolicy"
+      ],
+      "composes": [],
+      "remote_refs": [],
+      "consumed_by": [],
+      "parent": "components/search-searxng",
+      "stages": [
+        "crawl",
+        "walk",
+        "run"
+      ],
+      "capabilities": [],
+      "maturity": "lab",
+      "gpu_required": "unknown",
+      "ha": "unknown",
+      "psa_restricted": "unknown",
+      "secrets": {
+        "takes": "unknown"
+      },
+      "data_classes": [
+        "internal"
+      ],
+      "curated": false,
+      "psa_level": "n/a",
+      "namespace": null,
+      "namespace_how": null,
+      "wiring": {
+        "service": null,
+        "port": null,
+        "protocol": "tcp",
+        "label": null,
+        "workload": null,
+        "secret": null,
+        "placeholder_secrets": [],
+        "config": null,
+        "ingress": null,
+        "gpu_limit": false,
+        "hostpath": false,
+        "hostpath_volumes": [],
+        "secret_mounted": false,
+        "sizing": null,
+        "extra_ports": {}
+      }
+    },
+    {
       "path": "apps/security/external-secrets",
       "name": "security-external-secrets",
       "category": "security",

@@ -228,6 +228,18 @@ components:
     licence: MIT
     notes: Several local models (chat, vision, transcription, decisions) behind one endpoint, loaded on demand within a declared memory budget. The API key arrives as `llama-swap-secret`. Each model has its own licence.
     wiring: {protocol: http}
+  apps/search/searxng:
+    stages: [crawl, walk]
+    capabilities: [web-search]
+    gpu_required: none
+    ha: single
+    psa_restricted: true
+    secrets:
+      takes: env
+    data_classes: [internal]
+    licence: AGPL-3.0-or-later
+    notes: Internal metasearch, JSON over HTTP without API keys. Queries go to public search engines, which can block the cluster's IP. No authentication, so keep it behind its network policy. The key arrives as `searxng-secret`.
+    wiring: {protocol: http}
   apps/ai-models/litellm:
     stages: [crawl, walk, run]
     capabilities: [llm-gateway]

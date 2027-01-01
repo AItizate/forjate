@@ -170,6 +170,7 @@ v1.1.2 replaced v2026.9.24 (the project changed its numbering). What the move ch
 - **Config:** every start migrates the schema again (`0 -> 69`), because the init container rewrites `config.yaml` without a version. The backups it takes have fixed names, so the volume does not grow. `state.db` moves from schema 30 to 35 the first time.
 - **Network at boot:** the new image resolves no external host when idle; the old one looked up five (GitHub, the project site, its portal and an aggregator) even with updates and telemetry off.
 - **Going back:** the old image starts on a volume the new one migrated and reads its sessions, pending memory writes and MCP tokens (four switches in a row, no unclean shutdown). Snapshot the PVC first anyway.
+- **MCP OAuth:** device login and token renewal (rotating refresh token) work on v1.1.2 against a local issuer, and the old image renews tokens the new one wrote, and the reverse.
 - **Telegram:** pending updates are no longer dropped at start (`drop_pending_updates=false`), so messages sent while the pod was down are answered after a restart.
 
 ## Verified and not verified
@@ -187,7 +188,6 @@ Not verified:
 - A round trip against a real model server, and a model reload longer than 120 s.
 - Who may run `/memory approve`.
 - The MCP trust gate and `approvals.tools` on v1.1.2 in a gateway session: the test did not conclude (the fake model's MCP calls never reached the server or returned a result). The code of the gate exists in the image (`tools/mcp/policy.py`).
-- Device login and token renewal were exercised against a local issuer on both pins, and the old image refreshed tokens written by the new one; the tests used v1.1.3 and v2026.9.24, not v1.1.2 itself.
 - The Telegram, Home Assistant, Kubernetes MCP and e-mail layers.
 - Whether `session_search` and `todo` should appear as tools (they do not, in the base).
 

@@ -7,7 +7,7 @@ compiled_at: '2027-01-01'
 category: agents
 consumed_by:
 - overlays/usecases-hermes-llama-swap-agent
-source_hash: e1eb28453e58f030
+source_hash: 08ee0f5bf32dbf73
 source_last_commit: '2027-01-01'
 summary: deploys `&image`
 summary_source: derived

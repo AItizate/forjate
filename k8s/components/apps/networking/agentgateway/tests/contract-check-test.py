@@ -25,6 +25,23 @@ def policies(c):
     return route(c)["policies"]
 
 
+def targets(c):
+    return route(c)["backends"][0]["mcp"]["targets"]
+
+
+def volumes(d):
+    return d["spec"]["template"]["spec"]["volumes"]
+
+
+KEY_FILE = "/secrets/upstream/key"
+FILE_KEY = {"key": {"value": {"file": KEY_FILE}}}
+
+
+def key_(auth):
+    """A mutation that replaces the backendAuth of the target that has a key."""
+    return lambda c: targets(c)[1]["policies"].update(backendAuth=auth)
+
+
 def container(d):
     return d["spec"]["template"]["spec"]["containers"][0]
 
@@ -60,11 +77,34 @@ CASES = [
     ("non-mcp backend", lambda c: route(c)["backends"].append({"host": "everything.mcp-upstream.svc.cluster.local:3001"}), None, "not an mcp backend"),
     ("stdio target", lambda c: route(c)["backends"][0]["mcp"]["targets"][0].update(stdio={"cmd": "sh"}), None, "target field `stdio`"),
     # No token passthrough.
-    ("route backendAuth passthrough", set_(["backendAuth"], {"passthrough": {}}), None, "backendAuth passthrough"),
-    ("target backendAuth passthrough", lambda c: route(c)["backends"][0]["mcp"]["targets"][0].update(policies={"backendAuth": {"passthrough": {}}}), None, "backendAuth passthrough"),
+    ("route backendAuth passthrough", set_(["backendAuth"], {"passthrough": {}}), None, "policy `backendAuth`"),
+    ("target backendAuth passthrough", key_({"passthrough": {}}), None, "not exactly `key.value.file`"),
     ("jwtAuth with preserveToken", set_(["jwtAuth"], {"preserveToken": True}), None, "policy `jwtAuth`"),
     ("transformations", set_(["transformations"], {"request": {}}), None, "policy `transformations`"),
     ("backend-level mcpAuthorization", lambda c: route(c)["backends"][0].update(policies={"mcpAuthorization": {"rules": ["true"]}}), None, "policy `mcpAuthorization`"),
+    # Upstream keys: a file from a Secret volume, on one target, to a host that keeps it private.
+    ("inline upstream key", key_({"key": "s3cret"}), None, "not exactly `key.value.file`"),
+    ("inline upstream key value", key_({"key": {"value": "s3cret"}}), None, "not exactly `key.value.file`"),
+    ("upstream key from a CEL expression", key_({"key": {"expression": 'request.headers["authorization"]'}}), None, "not exactly `key.value.file`"),
+    ("file key plus an expression", key_({"key": {"value": {"file": KEY_FILE}, "expression": "jwt.sub"}}), None, "not exactly `key.value.file`"),
+    ("extra credentials list", key_({"key": {"value": {"file": KEY_FILE}}, "credentials": [{"location": {"header": {"name": "x-user"}}, "expression": "jwt.sub"}]}), None, "not exactly `key.value.file`"),
+    ("another backendAuth kind", key_({"oauthTokenExchange": {}}), None, "not exactly `key.value.file`"),
+    ("key sent in the query", key_({"key": {"value": {"file": KEY_FILE}, "location": {"queryParameter": {"name": "key"}}}}), None, "other than a header"),
+    ("key file from the ConfigMap", key_({"key": {"value": {"file": "/config/key"}}}), None, "not in a mounted Secret volume"),
+    ("key file outside the Secret mount", key_({"key": {"value": {"file": "/secrets/upstream/../../config/key"}}}), None, "not in a mounted Secret volume"),
+    ("key Secret volume optional", None, lambda d: volumes(d)[1]["secret"].update(optional=True), "not in a mounted Secret volume"),
+    ("key file on a ConfigMap volume", None, lambda d: volumes(d)[1].update(secret=None, configMap={"name": "x"}) or volumes(d)[1].pop("secret"), "not in a mounted Secret volume"),
+    ("route-level key", set_(["backendAuth"], FILE_KEY), None, "policy `backendAuth`"),
+    ("backend-level key", lambda c: route(c)["backends"][0].update(policies={"backendAuth": FILE_KEY}), None, "policy `backendAuth`"),
+    ("keyed target over plain http outside the cluster", lambda c: targets(c)[1]["mcp"].update(host="http://mcp.example.com/mcp"), None, "mcp host is not an https"),
+    ("key in the target URL's query", lambda c: targets(c)[0]["mcp"].update(host="https://mcp.example.com/mcp?api_key=s3cret"), None, "an inline key"),
+    ("key in the target URL's userinfo", lambda c: targets(c)[0]["mcp"].update(host="https://user:s3cret@mcp.example.com/mcp"), None, "an inline key"),
+    ("key set with a header modifier", set_(["requestHeaderModifier", "set"], {"authorization": "Bearer s3cret"}), None, "requestHeaderModifier field `set`"),
+    # OpenAPI targets.
+    ("openapi over plain http outside the cluster", lambda c: targets(c)[2]["openapi"].update(host="http://api.example.com"), None, "openapi host is not an https"),
+    ("openapi by host, port and path", lambda c: targets(c)[2].update(openapi={"host": "api.example.com", "port": 80, "path": "/", "schema": {"file": "/schemas/api.json"}}), None, "openapi host is not an https"),
+    ("openapi schema from a URL", lambda c: targets(c)[2]["openapi"].update(schema={"url": "https://api.example.com/openapi.json"}), None, "schema does not come from a file"),
+    ("openapi schema inline", lambda c: targets(c)[2]["openapi"].update(schema={"openapi": "3.1.0", "paths": {}}), None, "schema does not come from a file"),
     # Authentication shape.
     ("permissive mode", set_(["mcpAuthentication", "mode"], "permissive"), None, "not strict"),
     ("empty audiences", set_(["mcpAuthentication", "audiences"], []), None, "audiences empty"),

@@ -22,8 +22,14 @@
 #   is set (a session key in a ConfigMap, or `disabled`), or SESSION_KEY does not come from a
 #   Secret that must exist (MCP session IDs are unencrypted without it);
 # - a route has a policy outside the allowlist below, a backend that is not `mcp`, an `stdio`
-#   target, a backend or target policy other than `backendAuth`/`backendTLS`, or `backendAuth`
-#   that passes the client's token through;
+#   target, a backend policy other than `backendTLS`, or a target policy other than
+#   `backendAuth`/`backendTLS`;
+# - an upstream key is anything but `backendAuth.key.value.file` on one target, from a file of a
+#   Secret volume of the gateway: an inline key is a key in git, a CEL `expression` or
+#   `passthrough` can forward the client's token, and a key on the route or backend goes to every
+#   target. A key inside a target URL or a header modifier's `add`/`set` counts as inline;
+# - an `openapi` target, or a target with a key, has a host that is not https or an in-cluster
+#   http Service, or an OpenAPI schema does not come from a file;
 # - a route has no mcpAuthentication, or it is not `strict`, has an empty `audiences`
 #   (agentgateway then skips the audience check), an issuer or JWKS URL that is not https (http
 #   is accepted only for an in-cluster `*.svc.cluster.local` IdP), `clientId`, `provider` or
@@ -72,12 +78,14 @@ ROUTE_KEYS = {"name", "ruleName", "namespace", "hostnames", "matches", "policies
 ROUTE_POLICIES = {
     "mcpAuthentication", "mcpAuthorization", "authorization", "csrf", "cors",
     "requestHeaderModifier", "responseHeaderModifier", "timeout", "localRateLimit",
-    "backendAuth", "backendTLS",
+    "backendTLS",
 }
 BACKEND_KEYS = {"mcp", "policies"}
 MCP_BACKEND_KEYS = {"targets", "prefixMode", "statefulMode", "failureMode", "sseKeepAlive"}
 TARGET_KEYS = {"name", "mcp", "sse", "openapi", "policies"}
-UPSTREAM_POLICIES = {"backendAuth", "backendTLS"}
+BACKEND_POLICIES = {"backendTLS"}
+TARGET_POLICIES = {"backendAuth", "backendTLS"}
+OPENAPI_KEYS = {"host", "schema"}
 CONFIG_ARGS = ["-f", "/config/config.yaml"]
 OTHER_CONFIG_ENV = {"XDS_ADDRESS", "LOCAL_XDS_PATH", "CA_ADDRESS"}
 
@@ -95,10 +103,46 @@ def unknown(where, what, value, allowed):
         errors.append(f"{where}: {what} `{key}` is not checked by this contract")
 
 
-def check_upstream_policies(where, policies):
-    unknown(where, "policy", policies, UPSTREAM_POLICIES)
-    if isinstance(policies, dict) and isinstance(policies.get("backendAuth"), dict) and "passthrough" in policies["backendAuth"]:
-        errors.append(f"{where}: backendAuth passthrough sends the client's token to the upstream")
+def check_upstream_key(where, auth, secret_dirs):
+    """Only `key.value.file`, read from a Secret volume, sent in a header."""
+    only_file = f"{where}: backendAuth is not exactly `key.value.file` (no inline key, expression or passthrough)"
+    key = auth.get("key") if isinstance(auth, dict) and set(auth) == {"key"} else None
+    if not isinstance(key, dict) or not set(key) <= {"value", "location"}:
+        errors.append(only_file)
+        return
+    value = key.get("value")
+    if not isinstance(value, dict) or set(value) != {"file"}:
+        errors.append(only_file)
+        return
+    path = str(value["file"])
+    if ".." in path.split("/") or not any(path.startswith(f"{d}/") for d in secret_dirs):
+        errors.append(f"{where}: key file {path} is not in a mounted Secret volume")
+    location = key.get("location")
+    if "location" in key and (not isinstance(location, dict) or set(location) != {"header"}):
+        errors.append(f"{where}: the upstream key is sent somewhere other than a header")
+
+
+def check_target(where, target, secret_dirs):
+    unknown(where, "target field", target, TARGET_KEYS)
+    policies = target.get("policies")
+    unknown(where, "policy", policies, TARGET_POLICIES)
+    keyed = isinstance(policies, dict) and "backendAuth" in policies
+    if keyed:
+        check_upstream_key(where, policies["backendAuth"], secret_dirs)
+    for kind in ("mcp", "sse", "openapi"):
+        if kind not in target:
+            continue
+        spec = target[kind] if isinstance(target[kind], dict) else {}
+        # Host and path take no credentials: a userinfo or a query is a key in git.
+        if any(c in str(spec.get(k, "")) for k in ("host", "path") for c in "@?"):
+            errors.append(f"{where}: {kind} URL has userinfo or a query (an inline key)")
+        if (keyed or kind == "openapi") and not url_ok(spec.get("host")):
+            errors.append(f"{where}: {kind} host is not an https or in-cluster http URL")
+        if kind == "openapi":
+            unknown(where, "openapi field", spec, OPENAPI_KEYS)
+            schema = spec.get("schema")
+            if not isinstance(schema, dict) or set(schema) != {"file"}:
+                errors.append(f"{where}: the OpenAPI schema does not come from a file")
 
 
 def check_authn(where, authn):
@@ -134,7 +178,7 @@ def check_authn(where, authn):
         errors.append(f"{where}: offline_access in scopesSupported")
 
 
-def check_route(where, route):
+def check_route(where, route, secret_dirs):
     if not isinstance(route, dict):
         errors.append(f"{where}: route is not a mapping")
         return
@@ -143,8 +187,8 @@ def check_route(where, route):
     unknown(where, "policy", policies, ROUTE_POLICIES)
     if not isinstance(policies, dict):
         return
-    if isinstance(policies.get("backendAuth"), dict) and "passthrough" in policies["backendAuth"]:
-        errors.append(f"{where}: backendAuth passthrough sends the client's token to the upstream")
+    for modifier in ("requestHeaderModifier", "responseHeaderModifier"):
+        unknown(where, f"{modifier} field", policies.get(modifier), {"remove"})
 
     backends = route.get("backends") or []
     for i, backend in enumerate(backends):
@@ -153,7 +197,7 @@ def check_route(where, route):
             errors.append(f"{at}: not an mcp backend")
             continue
         unknown(at, "backend field", backend, BACKEND_KEYS)
-        check_upstream_policies(at, backend.get("policies"))
+        unknown(at, "policy", backend.get("policies"), BACKEND_POLICIES)
         mcp = backend.get("mcp") or {}
         unknown(at, "mcp field", mcp, MCP_BACKEND_KEYS)
         for j, target in enumerate((mcp.get("targets") if isinstance(mcp, dict) else None) or []):
@@ -161,8 +205,7 @@ def check_route(where, route):
             if not isinstance(target, dict):
                 errors.append(f"{tat}: target is not a mapping")
                 continue
-            unknown(tat, "target field", target, TARGET_KEYS)
-            check_upstream_policies(tat, target.get("policies"))
+            check_target(tat, target, secret_dirs)
 
     authn = policies.get("mcpAuthentication")
     if not isinstance(authn, dict) or not authn:
@@ -227,7 +270,7 @@ def check_session_key(name, containers):
             errors.append(f"{name}/{container.get('name')}: SESSION_KEY does not come from a required Secret")
 
 
-def check_config(name, config):
+def check_config(name, config, secret_dirs):
     if not isinstance(config, dict):
         errors.append(f"{name}: config.yaml is not a mapping")
         return
@@ -256,9 +299,20 @@ def check_config(name, config):
                 errors.append(f"{lat}: protocol {listener.get('protocol')} is not HTTP/HTTPS")
             for route in listener.get("routes") or []:
                 routes += 1
-                check_route(f"{name}/{route.get('name', '?') if isinstance(route, dict) else '?'}", route)
+                check_route(f"{name}/{route.get('name', '?') if isinstance(route, dict) else '?'}", route, secret_dirs)
     if listeners and not routes:
         errors.append(f"{name}: listeners but no route to check")
+
+
+def secret_mounts(spec, containers):
+    """Mount paths of the gateway's Secret volumes: the only place an upstream key may come from."""
+    volumes = {v.get("name") for v in spec.get("volumes") or [] if "secret" in v and not (v["secret"] or {}).get("optional")}
+    return [
+        str(m.get("mountPath")).rstrip("/")
+        for container in containers
+        for m in container.get("volumeMounts") or []
+        if m.get("name") in volumes and not m.get("subPath")
+    ]
 
 
 def ait_component(doc):
@@ -290,7 +344,7 @@ for deploy in docs:
     if not config_map or "config.yaml" not in (config_map.get("data") or {}):
         errors.append(f"{name}: config ConfigMap with config.yaml not found in the render")
         continue
-    check_config(name, yaml.safe_load(config_map["data"]["config.yaml"]) or {})
+    check_config(name, yaml.safe_load(config_map["data"]["config.yaml"]) or {}, secret_mounts(spec, containers))
 
 for error in errors:
     print(f"FAIL {error}")

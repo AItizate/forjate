@@ -80,8 +80,8 @@ It **fails closed**: what it does not know how to check is an error. agentgatewa
 traffic from `gateways`, `routes`, `mcp`, `llm`, `tcpRoutes`, `routeGroups` and `ui`; the contract
 accepts only `config` and `binds[].listeners[].routes[]` (HTTP/HTTPS listeners, no `tcpRoutes`, no
 listener-level policies), MCP backends only, and an allowlist of route policies
-(`mcpAuthentication`, `mcpAuthorization`, `authorization`, `csrf`, `cors`, header modifiers,
-`timeout`, `localRateLimit`, `backendAuth`, `backendTLS`). Extend the contract before using
+(`mcpAuthentication`, `mcpAuthorization`, `authorization`, `csrf`, `cors`, header modifiers that
+only `remove`, `timeout`, `localRateLimit`, `backendTLS`). Extend the contract before using
 anything else.
 
 - `mcpAuthentication` on every route, `mode: strict`, a non-empty `audiences`, an https issuer and
@@ -89,8 +89,14 @@ anything else.
   `resourceMetadata.authorizationServers` (they turn on the authorization-server proxy mode), the
   token read from the `Authorization` header only, no `jwtValidationOptions` that drop `exp`, an
   explicit https `resource`, no `offline_access` in `scopesSupported`.
-- No token passthrough: no `backendAuth.passthrough` on a route, backend or target, and no
-  `jwtAuth` or `transformations` (either could put the token or identity back).
+- No token passthrough: no `backendAuth.passthrough`, and no `jwtAuth` or `transformations`
+  (either could put the token or identity back).
+- An upstream's own key is `backendAuth.key.value.file` on that one target, from a file of a
+  required Secret volume (see Upstreams with their own key). An inline key, a CEL `expression`, any
+  other `backendAuth` kind, a key on the route or backend, in a target URL or in a header modifier
+  is rejected.
+- `openapi` targets, and targets with a key: an `https` host or an in-cluster
+  `http://*.svc.cluster.local` one, given as one URL in `host`; the OpenAPI schema from a file.
 - A `csrf` policy on every route.
 - `requestHeaderModifier.remove` drops the client identity headers (`x-forwarded-user`, `-email`,
   `-groups` at least), so an upstream that trusts one cannot be fooled.
@@ -105,6 +111,42 @@ anything else.
 - The admin API stays on localhost; `SESSION_KEY` comes from a Secret that must exist, and
   `config.session` is not set (a key in a ConfigMap is a key in git, and `disabled` turns
   encryption off).
+
+### Upstreams with their own key
+
+Mount the key from a Secret and name the file on the target that needs it:
+
+```yaml
+targets:
+  - name: browser
+    mcp:
+      host: http://browser.mcp-upstream.svc.cluster.local:3000/mcp
+    policies:
+      backendAuth:
+        key:
+          value:
+            file: /secrets/browser/token
+```
+
+The gateway sends `Authorization: Bearer <file content>` (white space at both ends is trimmed)
+after it has stripped the client's token. The agent never holds the key. Keep it on the target: on
+the route or the backend, every target would receive it. `key.location.header` changes the header
+name and prefix. Patch the Deployment to add the `secret` volume and its mount, not `optional`.
+
+### Sessions and slow upstreams
+
+- `backends[].mcp.statefulMode` is `stateful` by default: one MCP session per client, closed after
+  30 minutes idle (`config.mcp.sessionTtl`). `stateless` opens an upstream session for every
+  request and refuses `GET` and `DELETE`, so there is no server-to-client stream. Keep the default
+  for a server that holds state per session. Neither mode isolates clients inside an upstream that
+  shares one state between sessions (a single browser, for example): give each client its own
+  instance.
+- There is **no request timeout by default**: a stuck upstream holds the call until the client or
+  the ingress gives up. Set `policies.timeout.requestTimeout` on the route, above the slowest
+  legitimate call and below the ingress's own limit. It counts until the response headers, so it
+  does not cut an open stream; `responseIdleTimeout` bounds a stream that goes quiet.
+- `failureMode` is `failClosed` by default: one target that is down makes `initialize` fail for the
+  whole route. Put servers that must not take each other down on separate routes.
 
 ### Two tiers
 

@@ -18,6 +18,9 @@ spec:
             - name: config
               mountPath: /config
               readOnly: true
+            - name: upstream-key
+              mountPath: /secrets/upstream
+              readOnly: true
           env:
             - name: SESSION_KEY
               valueFrom:
@@ -28,6 +31,9 @@ spec:
         - name: config
           configMap:
             name: agentgateway-config
+        - name: upstream-key
+          secret:
+            secretName: upstream-key
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -77,3 +83,16 @@ data:
                         - name: everything
                           mcp:
                             host: http://everything.mcp-upstream.svc.cluster.local:3001/mcp
+                        - name: keyed
+                          mcp:
+                            host: http://keyed.mcp-upstream.svc.cluster.local:3000/mcp
+                          policies:
+                            backendAuth:
+                              key:
+                                value:
+                                  file: /secrets/upstream/key
+                        - name: api
+                          openapi:
+                            host: https://api.example.com
+                            schema:
+                              file: /schemas/api.json

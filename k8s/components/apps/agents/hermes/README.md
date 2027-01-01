@@ -24,8 +24,8 @@ Chat with it through `kubectl exec -it deploy/hermes -- hermes`. Without a messa
 | What | Name | Notes |
 |---|---|---|
 | Secret | `hermes-llm`, key `HERMES_MODEL_API_KEY` | The key of the inference server. Give it a key limited to inference. |
-| Model | `principal` | A stable alias on the server, so changing the model behind it does not touch Hermes. |
-| Endpoint | `http://llama-swap-service:8080/v1` | Same-namespace Service. For another namespace see below. |
+| Model | `model-name` (placeholder) | The model name your server answers to. A stable alias on the server means changing the model behind it does not touch Hermes. |
+| Endpoint | `http://inference:8000/v1` (placeholder) | Any OpenAI-compatible server. `provider: custom` is the only provider that honours another `base_url` (`openai` calls api.openai.com whatever you set). |
 | Context | `model.context_length: 65536` | Hermes refuses models under 64k tokens. |
 | Timeout | `providers.custom.request_timeout_seconds: 300` | A model reload can take over a minute. |
 
@@ -56,14 +56,15 @@ configMapGenerator:
 
 Edits made with `hermes config set` do not survive a restart: git is the source.
 
-### Inference server in another namespace
+### Point it at your inference server
 
-Two changes in the overlay: the URL, and the egress rule. The rule keeps matching only pods with the inference label, now in the namespace you name, so nothing else of that namespace opens up.
+The component ships placeholders for the model name, the URL and the egress peer. An overlay replaces all three: a config fragment and, with `network-policy`, a patch of the inference rule.
 
 ```yaml
 # overlay/config.d/10-inference.yaml
 model:
-  base_url: http://<svc>.<ns>.svc:8080/v1
+  default: <model name>
+  base_url: http://<svc>.<ns>.svc:<port>/v1   # or just http://<svc>:<port>/v1 in the same namespace
 ```
 
 ```yaml
@@ -78,20 +79,28 @@ patches:
       kind: NetworkPolicy
       name: hermes-base
     patch: |-
-      - op: add
-        path: /spec/egress/1/to/0/namespaceSelector
+      - op: replace
+        path: /spec/egress/1
         value:
-          matchLabels:
-            kubernetes.io/metadata.name: <ns>
+          to:
+            - namespaceSelector:          # drop this entry for the same namespace
+                matchLabels:
+                  kubernetes.io/metadata.name: <ns>
+              podSelector:
+                matchLabels:
+                  <your server's pod label>
+          ports:
+            - port: <port>
+              protocol: TCP
 ```
 
-The patch addresses the second egress rule (index 1) of `hermes-base`; the first is DNS. If your server's pods do not carry `app: llama-swap`, also replace `/spec/egress/1/to/0/podSelector/matchLabels`. The inference namespace may need its own ingress policy that admits the Hermes namespace; that one is yours.
+The patch addresses the second egress rule (index 1) of `hermes-base`; the first is DNS. The rule matches only the pods you label, so nothing else of that namespace opens up. The inference namespace may need its own ingress policy that admits the Hermes namespace; that one is yours.
 
 ## Opt-in pieces (in this directory)
 
 | Piece | What it adds |
 |---|---|
-| `network-policy` | No ingress. Egress only to DNS and to pods labelled `app: llama-swap` on 8080. Each capability the overlay enables adds its own NetworkPolicy; policies are additive. |
+| `network-policy` | No ingress. Egress only to DNS and to the inference peer (placeholder: pods labelled `app: inference` on 8000; the overlay replaces it). Each capability the overlay enables adds its own NetworkPolicy; policies are additive. |
 | `readonly-rbac` | Mounts the ServiceAccount token and binds a namespaced `Role` that can `get/list/watch` pods, logs, services, events, PVCs, workloads and ingresses. No `secrets`, no `pods/exec`, no write verb, no cluster scope. |
 
 ## Human confirmation: what exists and what does not
@@ -160,11 +169,11 @@ Verified on k3d (v1.35, NetworkPolicy by k3s) with the pinned image:
 - The merged config loads; the disabled toolsets are off for the Telegram platform too: with the base config the platform has 6 tools (`clarify`, `memory`, `vision_analyze` and the three bridge tools) instead of 24.
 - `tool_call` cannot run a tool of a disabled toolset. The bridge rebuilds the session's tool list with the session's toolsets and refuses a name outside it (`model_tools.py`, `_dispatch_bridge_tool`); asked for `terminal`, `read_file`, `web_search` and `execute_code` it returned an error and executed nothing. A direct call to a name outside the session's list is refused by the agent loop before dispatch (`agent/turn_tool_validation.py`). The registry-level `handle_function_call` itself does not check the list, so the guarantee lives in the agent loop.
 - With `readonly-rbac`: `get pods` yes; `get secrets`, `delete pods` and `create pods/exec` no.
-- With `network-policy`, inference in another namespace through the documented patch and fragment: the chat request reaches the server, with the `Bearer` key, over `.svc` DNS; egress to the internet and to another pod of the inference namespace is blocked.
+- With `network-policy`, a server in another namespace through the documented patch and fragment (the placeholders replaced): the chat request reaches the server, with the `Bearer` key, over `.svc` DNS; egress to the internet and to another pod of the inference namespace is blocked.
 
 Not verified:
 
-- A real round trip against llama-swap, and a model reload longer than 120 s.
+- A round trip against a real model server, and a model reload longer than 120 s.
 - Who may run `/memory approve`.
 - The Telegram, Home Assistant, Kubernetes MCP and e-mail layers.
 - Whether `session_search` and `todo` should appear as tools (they do not, in the base).

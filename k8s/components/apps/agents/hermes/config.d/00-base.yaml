@@ -2,10 +2,13 @@
 # Layers add their own fragment (10-*.yaml, 20-*.yaml ...) to the same
 # ConfigMap; fragments are deep-merged in file-name order (lists are replaced).
 model:
+  # `custom` is Hermes' provider for any OpenAI-compatible endpoint. `openai` would
+  # ignore base_url and call api.openai.com, so `custom` is the one that takes your
+  # own server.
   provider: custom
-  default: principal
-  # Same-namespace Service of the inference server; patch it from the overlay.
-  base_url: http://llama-swap-service:8080/v1
+  # Placeholders: the overlay replaces all three (README, "Point it at your inference server").
+  default: model-name
+  base_url: http://inference:8000/v1
   api_key: ${HERMES_MODEL_API_KEY}
   # Hermes refuses models with less than 64k tokens of context.
   context_length: 65536

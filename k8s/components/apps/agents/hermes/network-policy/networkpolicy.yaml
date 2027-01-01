@@ -21,14 +21,13 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
-    # The inference server, in the same namespace. For another namespace, patch
-    # `/spec/egress/1/to/0/namespaceSelector` from the overlay (README); the
-    # rule then still matches only pods with this label in that namespace.
-    # Patch the label too if your server carries another one.
+    # The inference server: a placeholder peer (pods labelled `app: inference`, port
+    # 8000, in this namespace). The overlay replaces this whole rule with its own
+    # (README, "Point it at your inference server"); nothing else is reachable.
     - to:
         - podSelector:
             matchLabels:
-              app: llama-swap
+              app: inference
       ports:
-        - port: 8080
+        - port: 8000
           protocol: TCP

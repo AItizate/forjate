@@ -3,10 +3,10 @@ title: agents-hermes-network-policy
 kind: component
 sources:
 - k8s/components/apps/agents/hermes/network-policy
-compiled_at: '2026-12-31'
+compiled_at: '2027-01-01'
 category: agents
 parent: components/agents-hermes
-source_hash: 35bc82096b41660f
+source_hash: 49c5eca69b5f2d12
 source_last_commit: '2026-12-31'
 summary: declares `NetworkPolicy`
 summary_source: derived

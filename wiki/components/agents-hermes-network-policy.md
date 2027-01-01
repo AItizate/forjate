@@ -6,8 +6,10 @@ sources:
 compiled_at: '2027-01-01'
 category: agents
 parent: components/agents-hermes
+consumed_by:
+- overlays/usecases-hermes-llama-swap-agent
 source_hash: 49c5eca69b5f2d12
-source_last_commit: '2026-12-31'
+source_last_commit: '2027-01-01'
 summary: declares `NetworkPolicy`
 summary_source: derived
 ---
@@ -30,7 +32,7 @@ summary_source: derived
 
 ### Consumed by
 
-_No overlay in this repo references this component._
+- [overlays/usecases-hermes-llama-swap-agent](../overlays/usecases-hermes-llama-swap-agent.md) — component
 
 <!-- END DECLARED -->
 

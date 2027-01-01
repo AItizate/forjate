@@ -5,6 +5,8 @@ sources:
 - k8s/components/apps/agents/hermes
 compiled_at: '2027-01-01'
 category: agents
+consumed_by:
+- overlays/usecases-hermes-llama-swap-agent
 source_hash: e1a0105a0001f916
 source_last_commit: '2027-01-01'
 summary: deploys `&image`
@@ -38,7 +40,7 @@ summary_source: derived
 
 ### Consumed by
 
-_No overlay in this repo references this component._
+- [overlays/usecases-hermes-llama-swap-agent](../overlays/usecases-hermes-llama-swap-agent.md)
 
 <!-- END DECLARED -->
 

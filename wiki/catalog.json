@@ -343,7 +343,9 @@
       ],
       "composes": [],
       "remote_refs": [],
-      "consumed_by": [],
+      "consumed_by": [
+        "overlays/usecases-hermes-llama-swap-agent"
+      ],
       "parent": null,
       "stages": [
         "crawl",
@@ -404,7 +406,9 @@
       ],
       "composes": [],
       "remote_refs": [],
-      "consumed_by": [],
+      "consumed_by": [
+        "overlays/usecases-hermes-llama-swap-agent"
+      ],
       "parent": "components/agents-hermes",
       "stages": [
         "crawl",
@@ -659,7 +663,9 @@
       ],
       "composes": [],
       "remote_refs": [],
-      "consumed_by": [],
+      "consumed_by": [
+        "overlays/usecases-hermes-llama-swap-inference"
+      ],
       "parent": null,
       "stages": [
         "crawl",

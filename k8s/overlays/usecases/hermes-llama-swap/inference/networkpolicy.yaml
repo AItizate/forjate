@@ -1,0 +1,22 @@
+# Only the agent's pod reaches the model server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-hermes
+spec:
+  podSelector:
+    matchLabels:
+      app: llama-swap
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: hermes
+          podSelector:
+            matchLabels:
+              app: hermes
+      ports:
+        - port: 8080
+          protocol: TCP

@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: llama-swap
+
+resources:
+  - ../../../../components/apps/ai-models/llama-swap
+  - networkpolicy.yaml
+
+# The model catalog. `principal` is the alias the agent asks for: changing the model behind it
+# does not touch the agent.
+configMapGenerator:
+  - name: llama-swap-config
+    behavior: replace
+    files:
+      - config.yaml
+
+secretGenerator:
+  - name: llama-swap-secret
+    envs:
+      - secrets/llama-swap.env

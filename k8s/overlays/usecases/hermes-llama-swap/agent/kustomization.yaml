@@ -1,0 +1,42 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: hermes
+
+resources:
+  - ../../../../components/apps/agents/hermes
+
+components:
+  - ../../../../components/apps/agents/hermes/network-policy
+
+# The three values that leave the component: the model name, the URL, and the egress peer.
+configMapGenerator:
+  - name: hermes-config
+    behavior: merge
+    files:
+      - config.d/10-inference.yaml
+
+# The same key as `llama-swap-secret`, given to the agent.
+secretGenerator:
+  - name: hermes-llm
+    envs:
+      - secrets/hermes-llm.env
+
+patches:
+  - target:
+      kind: NetworkPolicy
+      name: hermes-base
+    patch: |-
+      - op: replace
+        path: /spec/egress/1
+        value:
+          to:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: llama-swap
+              podSelector:
+                matchLabels:
+                  app: llama-swap
+          ports:
+            - port: 8080
+              protocol: TCP

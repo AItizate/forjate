@@ -1,0 +1,3 @@
+model:
+  default: principal
+  base_url: http://llama-swap-service.llama-swap.svc:8080/v1

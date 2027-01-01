@@ -5,7 +5,7 @@ sources:
 - k8s/overlays/usecases/mcp-gateway
 compiled_at: '2027-01-01'
 category: usecases
-source_hash: bcbedeb874b66b2f
+source_hash: c05ae9c3f22c9b2b
 source_last_commit: '2027-01-01'
 summary: 'The end-to-end proof of networking/agentgateway: the component in front
   of one MCP server'

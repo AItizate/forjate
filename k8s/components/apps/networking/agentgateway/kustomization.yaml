@@ -11,7 +11,7 @@ kind: Kustomization
 # Closed by default: the shipped config has no listener. The overlay replaces config.yaml with
 # its own (configMapGenerator, behavior: replace) and adds everything else: namespace, exposure,
 # NetworkPolicies, the session-key Secret and the MCP servers. See README.md for the inputs and
-# for what contract-check.sh enforces on a rendered overlay.
+# for the rules an overlay must follow.
 #
 # Two instances (a vetted endpoint and a trial one) come from two kustomizations with their
 # own config and either their own namespace or a namePrefix plus an instance label with

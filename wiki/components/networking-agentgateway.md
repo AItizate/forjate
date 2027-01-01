@@ -7,7 +7,7 @@ compiled_at: '2027-01-01'
 category: networking
 consumed_by:
 - overlays/usecases-mcp-gateway-gateway
-source_hash: 640f3e8e06f699c3
+source_hash: 5c48610cf62d2c49
 source_last_commit: '2027-01-01'
 summary: "agentgateway \u2014 MCP gateway that puts MCP servers behind OAuth, for\
   \ any OIDC issuer"
@@ -30,7 +30,7 @@ summary_source: derived
 > Closed by default: the shipped config has no listener. The overlay replaces config.yaml with
 > its own (configMapGenerator, behavior: replace) and adds everything else: namespace, exposure,
 > NetworkPolicies, the session-key Secret and the MCP servers. See README.md for the inputs and
-> for what contract-check.sh enforces on a rendered overlay.
+> for the rules an overlay must follow.
 >
 > Two instances (a vetted endpoint and a trial one) come from two kustomizations with their
 > own config and either their own namespace or a namePrefix plus an instance label with
@@ -74,18 +74,12 @@ the gateway workload, closed by default (no listener). Everything tenant-specifi
 audience, allowed clients, role claim, routes, upstreams — lives in the overlay's `config.yaml`,
 which replaces the component's (source: the component's `README.md`).
 
-**No open door, enforced at render.** `contract-check.sh` is the component's contract over a
-rendered overlay; `validate-kustomize.yml` runs every component's `contract-check.sh` over each
-target that carries the component's `ait-component` label, plus the component's
-`tests/contract-check-test.py`. It fails closed: agentgateway also serves traffic from top-level
-`gateways`/`routes`/`mcp`/`tcpRoutes`/`ui` (and marks `binds` deprecated), so the contract accepts
-only `binds[].listeners[].routes[]` with MCP backends and an allowlist of policies, and rejects
-everything else rather than passing it unchecked (a security review of PR #80 showed a top-level
-`mcp` config served MCP with no auth and still passed the first version). The other rules come
-from security reviews of the design: a plain-string CEL rule is an *allow*, an empty rule set
-allows everything, an empty `audiences` turns the audience check off, an allow rule without
-`mcp.tool.target` also grants same-named tools of other targets, and `backendAuth.passthrough`
-would hand the client's token to the upstream.
+**The overlay's config can open a door.** Nothing in the repo checks it at render: the component's
+README lists the rules an overlay must follow. They come from security reviews of the design: a
+plain-string CEL rule is an *allow*, an empty rule set allows everything, an empty `audiences` turns
+the audience check off, an allow rule without `mcp.tool.target` also grants same-named tools of other
+targets, `backendAuth.passthrough` would hand the client's token to the upstream, and a `$VAR` in the
+file is expanded from the environment before it is parsed.
 
 **Isolation is the overlay's.** Per the repo rule that components ship permissive, the component
 has no NetworkPolicy and no namespace. [usecases-mcp-gateway](../overlays/usecases-mcp-gateway.md)
@@ -96,7 +90,7 @@ passthrough) makes those checks fail.
 
 **IdP-agnostic.** Nothing names an identity provider. The use case uses `azp` and a `roles`
 claim; an IdP that names the client `client_id` or namespaces its role claim works the same way
-(the contract accepts `jwt.<claim>` and `jwt["<claim>"]`).
+(`jwt.<claim>` or `jwt["<claim>"]`).
 
 **Gotchas.** The process exits when the JWKS cannot be loaded at start (fails closed), so it
 restarts until the IdP answers; the use case adds an init container only because its throwaway

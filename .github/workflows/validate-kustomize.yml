@@ -110,11 +110,12 @@ jobs:
               fail=1
             fi
             # Component contracts: a component that ships contract-check.sh gets it run over
-            # every rendered target that carries its ait-component label.
+            # every rendered target that carries its ait-component label or runs an image of
+            # that name: losing the label must not skip the check.
             while IFS= read -r check; do
               component="$(grep -oE 'app\.kubernetes\.io/ait-component: [a-z0-9-]+' "$(dirname "$check")/kustomization.yaml" | head -1 | awk '{print $2}')"
               [ -n "$component" ] || continue
-              grep -qE "app\.kubernetes\.io/ait-component: ${component}\$" /tmp/manifest.yaml || continue
+              grep -qE "app\.kubernetes\.io/ait-component: ${component}\$|image: ([^ ]*/)?${component}([:@]|\$)" /tmp/manifest.yaml || continue
               echo "Contract: $check"
               if ! "$check" /tmp/manifest.yaml; then
                 echo "::error file=$target/kustomization.yaml::contract check of component ${component} failed"

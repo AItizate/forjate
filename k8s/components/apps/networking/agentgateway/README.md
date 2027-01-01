@@ -74,7 +74,7 @@ pod does not start until the overlay supplies the session-key Secret.
 ### Rules that keep the door closed
 
 `contract-check.sh` enforces these on a rendered overlay. CI runs it over every target that
-carries this component's label (`validate-kustomize.yml`), and runs `tests/contract-check-test.py`;
+carries this component's label or runs an agentgateway image (`validate-kustomize.yml`), and runs `tests/contract-check-test.py`;
 run it by hand with
 `kustomize build <overlay> > r.yaml && k8s/components/apps/networking/agentgateway/contract-check.sh r.yaml`.
 
@@ -99,17 +99,22 @@ anything else.
   is rejected.
 - `openapi` targets, and targets with a key: an `https` host or an in-cluster
   `http://*.svc.cluster.local` one, given as one URL in `host`; the OpenAPI schema from a file.
-- A `csrf` policy on every route.
+- `backendTLS` without `insecure` or `insecureHost`: the upstream's certificate is always verified.
+- A `csrf` policy on every route (`{}` at least; `null` is no policy).
 - `requestHeaderModifier.remove` drops the client identity headers (`x-forwarded-user`, `-email`,
   `-groups` at least), so an upstream that trusts one cannot be fooled.
 - HTTP `authorization` rules of exactly the form `require: jwt.<claim> in [...] && <role>` or
   `... && (<role> || <role>)`, on the allowed client **and** a role: they cover `initialize` and
   `ping`, which the MCP rules do not filter.
 - `mcpAuthorization`: a `require` of the exact form `jwt.<claim> in ["a", "b"]` (or `== "a"`), then
-  allow rules that each name a role **and** `mcp.tool.target == "<target>"` (better: also the
-  tools). A plain-string rule is an **allow**; an empty rule set allows **everything**; a rule
-  without a target also grants a same-named tool of every other target. No `||` or `!` in allow
-  rules, no deny rules.
+  allow rules of the exact form `"<role>" in jwt.<claim> && mcp.tool.target == "<target>"`, better
+  with ` && mcp.tool.name in ["a", "b"]` at the end. No other expression is accepted, because CEL has
+  too many ways to widen a rule that looks narrow. A plain-string rule is an **allow**; an empty rule set allows **everything**; a rule
+  without a target also grants a same-named tool of every other target. No deny rules.
+- The process loads the checked file and nothing else: the component's own `args`, the `config` volume
+  a plain ConfigMap mounted whole at `/config` with nothing over it, no `command`, `envFrom`,
+  `lifecycle` or `initContainers`, and an allowlist of keys in the `config` section.
+- Every agentgateway in the render is a checked Deployment, and there is at least one.
 - The admin API stays on localhost; `SESSION_KEY` comes from a Secret that must exist, and
   `config.session` is not set (a key in a ConfigMap is a key in git, and `disabled` turns
   encryption off).

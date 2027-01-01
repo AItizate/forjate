@@ -11,6 +11,7 @@ spec:
     spec:
       containers:
         - name: agentgateway
+          image: cr.agentgateway.dev/agentgateway:v0.0.0
           args:
             - -f
             - /config/config.yaml

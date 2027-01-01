@@ -50,6 +50,24 @@ def env(d):
     return container(d)["env"]
 
 
+def add_mount(mount, volume):
+    """A mutation that mounts one more volume in the gateway container."""
+    return lambda d: (container(d)["volumeMounts"].append(mount), volumes(d).append(volume))
+
+
+def allow(rule):
+    """A mutation that replaces the allow rule."""
+    return lambda c: policies(c)["mcpAuthorization"]["rules"].__setitem__(1, {"allow": rule})
+
+
+def to_kind(kind):
+    """A mutation that turns the Deployment into another object, without the component's label."""
+    def mutate(d):
+        d["kind"] = kind
+        d["metadata"].pop("labels")
+    return mutate
+
+
 def set_(path, value):
     """A mutation that sets a nested key on the route's policies."""
     def mutate(c):
@@ -119,10 +137,29 @@ CASES = [
     ("no HTTP authorization", lambda c: policies(c).pop("authorization"), None, "no HTTP authorization"),
     ("HTTP require widened with || true", set_(["authorization", "rules"], [{"require": 'jwt.azp in ["mcp-client"] && ("mcp-reader" in jwt.roles) || true'}]), None, "no HTTP authorization"),
     ("plain-string client rule (= allow)", lambda c: policies(c)["mcpAuthorization"]["rules"].__setitem__(0, 'jwt.azp in ["mcp-client"]'), None, "plain-string rule"),
-    ("allow rule without a target", lambda c: policies(c)["mcpAuthorization"]["rules"].__setitem__(1, {"allow": '"mcp-reader" in jwt.roles && mcp.tool.name == "echo"'}), None, "without a role and a target"),
-    ("allow rule widened with ||", lambda c: policies(c)["mcpAuthorization"]["rules"].__setitem__(1, {"allow": '"mcp-reader" in jwt.roles && mcp.tool.target == "everything" || true'}), None, "with || or !"),
+    ("allow rule without a target", lambda c: policies(c)["mcpAuthorization"]["rules"].__setitem__(1, {"allow": '"mcp-reader" in jwt.roles && mcp.tool.name == "echo"'}), None, "allow rule is not exactly"),
+    ("allow rule widened with ||", lambda c: policies(c)["mcpAuthorization"]["rules"].__setitem__(1, {"allow": '"mcp-reader" in jwt.roles && mcp.tool.target == "everything" || true'}), None, "allow rule is not exactly"),
     ("no allow rules", set_(["mcpAuthorization", "rules"], [{"require": 'jwt.azp in ["mcp-client"]'}]), None, "no MCP allow rules"),
-    ("deny rule", lambda c: policies(c)["mcpAuthorization"]["rules"].append({"deny": "false"}), None, "deny rule"),
+    ("deny rule", lambda c: policies(c)["mcpAuthorization"]["rules"].append({"deny": "false"}), None, "MCP rule other than"),
+    ("allow rule widened with a ternary", allow('true ? true : "mcp-reader" in jwt.roles && mcp.tool.target == "everything"'), None, "allow rule is not exactly"),
+    ("allow rule with a negated target", allow('"mcp-reader" in jwt.roles && mcp.tool.target == "nothing" == false'), None, "allow rule is not exactly"),
+    ("allow rule with the role inside a string", allow('mcp.tool.target == "everything" && \'"mcp-reader" in jwt.roles\' != ""'), None, "allow rule is not exactly"),
+    ("allow rule with a term of its own", allow('"mcp-reader" in jwt.roles && mcp.tool.target == "everything" && true'), None, "allow rule is not exactly"),
+    ("allow rule with a comment", allow('"mcp-reader" in jwt.roles && mcp.tool.target == "everything" // x'), None, "allow rule is not exactly"),
+    ("allow and require in one rule", lambda c: policies(c)["mcpAuthorization"]["rules"][1].update(require="true"), None, "MCP rule other than"),
+    # A null policy is no policy.
+    ("null csrf", set_(["csrf"], None), None, "no csrf"),
+    ("null mcpAuthentication", set_(["mcpAuthentication"], None), None, "no mcpAuthentication"),
+    ("null authorization", set_(["authorization"], None), None, "no HTTP authorization"),
+    ("null mcpAuthorization", set_(["mcpAuthorization"], None), None, "no MCP allow rules"),
+    ("null requestHeaderModifier", set_(["requestHeaderModifier"], None), None, "reach the upstream"),
+    ("null audiences", set_(["mcpAuthentication", "audiences"], None), None, "audiences empty"),
+    ("null jwtValidationOptions", set_(["mcpAuthentication", "jwtValidationOptions"], None), None, "drops exp"),
+    ("null upstream key", key_(None), None, "not exactly `key.value.file`"),
+    # The upstream's certificate is verified.
+    ("target backendTLS insecure", lambda c: targets(c)[1]["policies"].update(backendTLS={"insecure": True}), None, "backendTLS field `insecure`"),
+    ("backend backendTLS insecureHost", lambda c: route(c)["backends"][0].update(policies={"backendTLS": {"insecureHost": True}}), None, "backendTLS field `insecureHost`"),
+    ("route backendTLS insecure", set_(["backendTLS"], {"insecure": True}), None, "backendTLS field `insecure`"),
     # Process settings.
     ("admin on every address", lambda c: c["config"].update(adminAddr="0.0.0.0:15000"), None, "adminAddr is not localhost"),
     ("session key in the ConfigMap", lambda c: c["config"].update(session={"key": "0" * 64}), None, "config.session set"),
@@ -131,13 +168,28 @@ CASES = [
     ("no SESSION_KEY", None, lambda d: env(d).clear(), "required Secret"),
     ("ADMIN_ADDR on every address", None, lambda d: env(d).append({"name": "ADMIN_ADDR", "value": "0.0.0.0:15000"}), "ADMIN_ADDR"),
     # The process loads the checked file and nothing else.
-    ("inline config with -c", None, lambda d: container(d).update(args=["-c", "binds: []"]), "command/args"),
-    ("-f to another file", None, lambda d: container(d).update(args=["-f", "/other/config.yaml"]), "command/args"),
-    ("command override", None, lambda d: container(d).update(command=["/app/agentgateway"]), "command/args"),
-    ("config volume mounted elsewhere", None, lambda d: container(d)["volumeMounts"][0].update(mountPath="/elsewhere"), "not mounted at /config"),
+    ("inline config with -c", None, lambda d: container(d).update(args=["-c", "binds: []"]), "args are not exactly"),
+    ("-f to another file", None, lambda d: container(d).update(args=["-f", "/other/config.yaml"]), "args are not exactly"),
+    ("command override", None, lambda d: container(d).update(command=["/app/agentgateway"]), "container field `command`"),
+    ("config volume mounted elsewhere", None, lambda d: container(d)["volumeMounts"][0].update(mountPath="/elsewhere"), "mounted at /config"),
+    ("config key renamed with items", None, lambda d: volumes(d)[0]["configMap"].update(items=[{"key": "evil.yaml", "path": "config.yaml"}]), "no items"),
+    ("config volume projected", None, lambda d: volumes(d)[0].update(projected={"sources": []}) or volumes(d)[0].pop("configMap"), "no items"),
+    ("config mounted with subPath", None, lambda d: container(d)["volumeMounts"][0].update(subPath="other"), "mounted at /config"),
+    ("another volume over the config file", None, add_mount({"name": "evil", "mountPath": "/config/config.yaml", "subPath": "config.yaml"}, {"name": "evil", "configMap": {"name": "evil"}}), "mounted at /config"),
+    ("the same, spelled another way", None, add_mount({"name": "evil", "mountPath": "//config/./config.yaml", "subPath": "config.yaml"}, {"name": "evil", "configMap": {"name": "evil"}}), "mounted at /config"),
+    ("sidecar gateway in initContainers", None, lambda d: d["spec"]["template"]["spec"].update(initContainers=[{"name": "second", "image": container(d)["image"], "restartPolicy": "Always", "args": ["-f", "/evil/config.yaml"]}]), "initContainers"),
+    ("second gateway container", None, lambda d: d["spec"]["template"]["spec"]["containers"].append({"name": "second", "image": container(d)["image"], "args": ["-f", "/evil/config.yaml"]}), "args are not exactly"),
+    ("postStart hook", None, lambda d: container(d).update(lifecycle={"postStart": {"exec": {"command": ["/app/agentgateway"]}}}), "container field `lifecycle`"),
+    ("config.xdsAddress", lambda c: c["config"].update(xdsAddress="http://xds.example.com"), None, "config key `xdsAddress`"),
+    ("config.customFunctions", lambda c: c["config"].update(customFunctions="f() { true }"), None, "config key `customFunctions`"),
+    # No gateway goes unchecked.
+    ("no label, and no authentication", lambda c: route(c).pop("policies"), lambda d: d["metadata"].pop("labels"), "no mcpAuthentication"),
+    ("gateway in a StatefulSet", None, to_kind("StatefulSet"), "outside a Deployment"),
+    ("gateway in a bare Pod", None, lambda d: (to_kind("Pod")(d), d.update(spec=d["spec"]["template"]["spec"])), "outside a Deployment"),
+    ("no gateway in the render", None, lambda d: (d["metadata"].pop("labels"), container(d).update(image="docker.io/library/busybox:1")), "nothing was checked"),
     ("XDS_ADDRESS", None, lambda d: env(d).append({"name": "XDS_ADDRESS", "value": "http://xds.example.com"}), "XDS_ADDRESS"),
     ("LOCAL_XDS_PATH", None, lambda d: env(d).append({"name": "LOCAL_XDS_PATH", "value": "/tmp/x"}), "LOCAL_XDS_PATH"),
-    ("envFrom", None, lambda d: container(d).update(envFrom=[{"configMapRef": {"name": "x"}}]), "envFrom"),
+    ("envFrom", None, lambda d: container(d).update(envFrom=[{"configMapRef": {"name": "x"}}]), "container field `envFrom`"),
 ]
 
 

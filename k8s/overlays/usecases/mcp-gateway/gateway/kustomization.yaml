@@ -14,5 +14,4 @@ configMapGenerator:
       - config.yaml
 
 patches:
-  - path: wait-for-issuer.yaml
   - path: upstream-key.yaml

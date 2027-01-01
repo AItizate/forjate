@@ -1,6 +1,6 @@
-// The test client of the mcp-gateway use case: `seed` creates the session key and the keyed
-// upstream's key and waits until the issuer, the gateway and its upstreams answer, `verify` proves the gateway's claims. Node standard
-// library only. It never prints a token or a key: only status codes, tool names and check results.
+// The test client of the mcp-gateway use case: `seed` waits for the issuer, creates the session key
+// and the keyed upstream's key, and waits until the gateway and its upstreams answer; `verify`
+// proves the gateway's claims. Node standard library only. It never prints a token or a key: only status codes, tool names and check results.
 import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 
@@ -148,26 +148,31 @@ async function ensureSecrets() {
 }
 
 async function seed() {
+  // The gateway exits if it cannot load the JWKS at start, and it does not start without its session
+  // key: so the key is created only once the issuer answers.
+  await waitFor("the issuer's JWKS", async () => {
+    const jwks = await fetch(`${ISSUER}/jwks`, { signal: AbortSignal.timeout(3000) });
+    if (jwks.status !== 200) throw new Error(`jwks answered ${jwks.status}`);
+  });
   await waitFor("the Kubernetes API", ensureSecrets);
   for (let attempt = 1; attempt <= 60; attempt++) {
     try {
-      const jwks = await fetch(`${ISSUER}/jwks`, { signal: AbortSignal.timeout(3000) });
       const gateway = await post(GATEWAY, {}, {}, 3000);
-      if (jwks.status === 200 && gateway.status === 401) {
-        console.log("seed: issuer serves its JWKS and the gateway answers 401 without a token");
+      if (gateway.status === 401) {
+        console.log("seed: the gateway answers 401 without a token");
         // The gateway fails closed while any target is down: wait for the upstreams too.
         const { status } = await session(await mint({ ...good, roles: ["mcp-writer"] }));
         if (status === 200) return;
         console.log(`seed: waiting for the upstreams (initialize ${status})`);
       } else {
-        console.log(`seed: waiting (jwks ${jwks.status}, gateway ${gateway.status})`);
+        console.log(`seed: waiting (gateway ${gateway.status})`);
       }
     } catch (err) {
       console.log(`seed: waiting (${err.cause?.code ?? err.name})`);
     }
     await sleep(5000);
   }
-  throw new Error("issuer or gateway never became ready");
+  throw new Error("the gateway never became ready");
 }
 
 async function verify() {

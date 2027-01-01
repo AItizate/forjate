@@ -27,12 +27,12 @@ label).
 | `issuer` | `uc-mcp-gateway` | [`issuer.mjs`](issuer/issuer.mjs), a throwaway token issuer in plain Node: an RSA key generated in memory at start, its JWKS on `:8080`, a `/mint` endpoint on `:8081` that only the test Jobs reach. **Test only.** |
 | `everything` | `mcp-upstream` | the MCP reference server `@modelcontextprotocol/server-everything` 2.4.1 in Streamable HTTP mode, built by the runner from [`everything/`](everything/Dockerfile) (lockfile pinned by integrity, no npm at runtime) |
 | `probe` | `mcp-upstream` | [`probe.mjs`](probe/probe.mjs), a test-only MCP server: tool `headers` names the credential and identity headers that reached it, tool `egress` tries DNS, the Kubernetes API and a public address; on `/keyed`, tool `credential` says whether the call carried that upstream's own key. **Test only.** |
-| `mcp-gateway-seed` | `uc-mcp-gateway` | creates Secrets `agentgateway-session` and `probe-upstream-key` (the latter also in `mcp-upstream`) with random keys through the Kubernetes API ([`client/rbac.yaml`](client/rbac.yaml), [`probe/rbac.yaml`](probe/rbac.yaml): create Secrets, read only those), then waits until the issuer serves its JWKS, the gateway answers `401` and its upstreams are up. The pods wait for their Secrets; no key is ever committed |
+| `mcp-gateway-seed` | `uc-mcp-gateway` | waits until the issuer serves its JWKS, creates Secrets `agentgateway-session` and `probe-upstream-key` (the latter also in `mcp-upstream`) with random keys through the Kubernetes API ([`client/rbac.yaml`](client/rbac.yaml), [`probe/rbac.yaml`](probe/rbac.yaml): create Secrets, read only those), then waits until the gateway answers `401` and its upstreams are up. The pods wait for their Secrets; no key is ever committed |
 | `mcp-gateway-verify` | `uc-mcp-gateway` | the checks below ([`client.mjs`](client/client.mjs)) |
 
-The gateway waits for the issuer before it starts ([`gateway/wait-for-issuer.yaml`](gateway/wait-for-issuer.yaml)):
-it exits when it cannot load the JWKS, and here the issuer starts with it. A tenant's IdP is
-already up and needs no such patch.
+The gateway exits when it cannot load the JWKS, and here the issuer starts with it. So the seed Job
+waits for the issuer before it creates the session key, without which the gateway does not start. A
+tenant's IdP is already up.
 
 ## What verify proves
 

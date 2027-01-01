@@ -8,7 +8,7 @@ category: usecases
 parent: overlays/usecases-mcp-gateway
 consumed_by:
 - overlays/usecases-mcp-gateway
-source_hash: 1b4de6bbe9d1f65e
+source_hash: 92c0b258a4ecfbca
 source_last_commit: '2027-01-01'
 summary: The component, placed in the use case namespace with this use case's config
 summary_source: derived
@@ -38,7 +38,6 @@ summary_source: derived
 
 ### Patches
 
-- `wait-for-issuer.yaml → ?`
 - `upstream-key.yaml → ?`
 
 ### Generated ConfigMaps

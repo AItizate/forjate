@@ -554,7 +554,7 @@ components:
     notes: Ingress, RBAC and token for the upstream dashboard; the dashboard itself is deployed by base or the tenant.
   apps/search/obscura:
     stages: [crawl, walk]
-    capabilities: []
+    capabilities: [web-browsing]
     maturity: lab
     gpu_required: none
     ha: single

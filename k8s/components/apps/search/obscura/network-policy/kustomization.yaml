@@ -1,0 +1,12 @@
+# Optional NetworkPolicy for Obscura: labelled clients in, DNS and public IPv4 out.
+#
+# Usage in an overlay:
+#   resources:
+#     - path/to/search/obscura
+#   components:
+#     - path/to/search/obscura/network-policy
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - networkpolicy.yaml

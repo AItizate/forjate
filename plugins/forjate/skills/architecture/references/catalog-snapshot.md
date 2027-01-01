@@ -2,7 +2,7 @@
 
 # Catalog snapshot for forjate:architecture
 
-compiled_at: 2026-11-12
+compiled_at: 2027-01-01
 
 **This is a snapshot, not a rule.** It shows what `wiki/catalog.json` resolved for each capability on the date above. Ask by capability and property, read the catalog at run time, and expect these tables to change as the catalog grows: a capability with one option today may have two tomorrow, and a component listed here may be denied by a context pack. Name a component in a record only after resolving it; name it in prose only when it is the single option for the capability.
 
@@ -29,6 +29,30 @@ Single option today: `apps/databases/etcd`. Prose may name it.
 | Component | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `apps/databases/etcd` | walk, run | lab | single | none | baseline | internal | Apache-2.0 | Dependency of Milvus; rarely chosen on its own. |
+
+## `web-search`
+
+finds public web pages from a query; returns links and snippets.
+
+_asked by: ai-engineering, architecture_
+
+Single option today: `apps/search/searxng`. Prose may name it.
+
+| Component | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
+|---|---|---|---|---|---|---|---|---|
+| `apps/search/searxng` | crawl, walk | lab | single | none | restricted | internal | AGPL-3.0-or-later | Internal metasearch, JSON over HTTP without API keys. Queries go to public search engines, which can block the cluster's IP. No authentication, so keep it behind its network policy. The key arrives as `searxng-secret`. |
+
+## `web-browsing`
+
+opens a known web page, runs its JavaScript, reads it and can act on it.
+
+_asked by: ai-engineering, architecture_
+
+Single option today: `apps/search/obscura`. Prose may name it.
+
+| Component | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
+|---|---|---|---|---|---|---|---|---|
+| `apps/search/obscura` | crawl, walk | lab | single | none | restricted | internal | Apache-2.0 | Headless browser as an MCP server; an agent opens, reads and acts on web pages. One browser session per instance, so one instance per client. The token arrives as `obscura-secret`. Its tools carry no readOnlyHint. |
 
 ## `message-broker`
 

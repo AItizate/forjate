@@ -1,0 +1,15 @@
+# SearXNG network policy — applied on top of search/searxng via components:
+#
+# Ingress: only pods the overlay labels `ait.aitizate.com/searxng-client: "true"`,
+# in any namespace. Egress: cluster DNS and TCP 443 on public addresses.
+#
+# Usage in overlay kustomization.yaml:
+#   resources:
+#     - path/to/search/searxng
+#   components:
+#     - path/to/search/searxng/network-policy
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - networkpolicy.yaml

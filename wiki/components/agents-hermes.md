@@ -3,9 +3,9 @@ title: agents-hermes
 kind: component
 sources:
 - k8s/components/apps/agents/hermes
-compiled_at: '2026-12-31'
+compiled_at: '2027-01-01'
 category: agents
-source_hash: ea4d4a83387ecacc
+source_hash: 287b9446fb058436
 source_last_commit: '2026-12-31'
 summary: deploys `&image`
 summary_source: derived

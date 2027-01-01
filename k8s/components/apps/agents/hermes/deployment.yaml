@@ -23,6 +23,11 @@ spec:
     spec:
       serviceAccountName: hermes
       automountServiceAccountToken: false
+      # The gateway drains cron work (30 s + 10 s reserve) before it stops, and the
+      # image sizes its own stop budget as max(60, that + 30 s) = 70 s
+      # (gateway/restart.py, resolve_systemd_timeout_stop_sec). An idle gateway
+      # stops in a few seconds; this is only the ceiling before SIGKILL.
+      terminationGracePeriodSeconds: 70
       securityContext:
         runAsNonRoot: true
         # The UID of the image's own `hermes` user. The image refuses to start
@@ -77,10 +82,24 @@ spec:
           # an emptyDir is not, and it only starts as PID 1. With `sh` as PID 1 the
           # entrypoint takes its documented fallback: the bootstrap hook, then the
           # gateway directly. Kubernetes restarts it instead of s6.
+          #
+          # A PID 1 without a handler ignores SIGTERM, so a bare `sh -c` made every
+          # pod deletion wait the whole grace period and end in SIGKILL (the next
+          # start logged "exited UNCLEANLY"). The trap forwards the signal to the
+          # gateway and the last `wait` returns its real exit code. The entrypoint
+          # still is not PID 1, so the s6 fallback above is unchanged.
           command:
             - sh
             - -c
-            - /opt/hermes/docker/entrypoint-dispatch.sh gateway run
+            - |
+              /opt/hermes/docker/entrypoint-dispatch.sh gateway run &
+              pid=$!
+              trap 'kill -TERM "$pid" 2>/dev/null' TERM INT
+              wait "$pid"
+              rc=$?
+              trap - TERM INT
+              wait "$pid" 2>/dev/null
+              exit "$rc"
           env:
             # The health endpoint, on the loopback only: no port is reachable
             # from the network and no Service exists.

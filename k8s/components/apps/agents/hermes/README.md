@@ -155,6 +155,8 @@ Not verified:
 
 The image's init (s6-overlay) only starts as PID 1 and wants `/run` owned by its user, which an `emptyDir` is not, so it exits with "`/run` belongs to uid 0". With `sh` as PID 1 the entrypoint takes its documented fallback path: the bootstrap hook, then the gateway directly. There is no s6 supervision: Kubernetes restarts the pod instead.
 
+That `sh` forwards `SIGTERM`/`SIGINT` to the gateway with a `trap` and returns its exit code. A PID 1 without a handler ignores `SIGTERM`, so without the trap every pod deletion waited the whole grace period, ended in `SIGKILL` (exit 137) and the next start logged "Previous gateway life ... exited UNCLEANLY". `terminationGracePeriodSeconds: 70` is the budget the image itself computes for its stop path (`max(60, cron drain 30 + reserve 10 + headroom 30)`); an idle gateway stops in a few seconds. The entrypoint is still not PID 1, so the fallback above is unchanged.
+
 ## Upgrading
 
 Change the digest in `deployment.yaml` (both containers share it through a YAML anchor). The `state.db` file migrates in place; take a snapshot of the PVC first.

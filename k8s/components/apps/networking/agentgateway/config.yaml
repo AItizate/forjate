@@ -1,0 +1,5 @@
+# Closed default: no listener, so nothing answers on port 3000 until the overlay replaces this
+# file (configMapGenerator, behavior: replace). The admin API stays on localhost.
+config:
+  adminAddr: localhost:15000
+binds: []

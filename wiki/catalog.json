@@ -4338,6 +4338,76 @@
       }
     },
     {
+      "path": "apps/networking/agentgateway",
+      "name": "networking-agentgateway",
+      "category": "networking",
+      "wiki": "wiki/components/networking-agentgateway.md",
+      "summary": "agentgateway — MCP gateway that puts MCP servers behind OAuth, for any OIDC issuer",
+      "images": [
+        "cr.agentgateway.dev/agentgateway:v1.9.0@sha256:0901adf21d6f3826ecefb63724e1501704815eb7e60fd09e9382200624f10673"
+      ],
+      "kinds": [
+        "Deployment",
+        "Service",
+        "ServiceAccount"
+      ],
+      "composes": [],
+      "remote_refs": [],
+      "consumed_by": [
+        "overlays/usecases-mcp-gateway-gateway"
+      ],
+      "parent": null,
+      "stages": [
+        "crawl",
+        "walk",
+        "run"
+      ],
+      "capabilities": [],
+      "maturity": "lab",
+      "gpu_required": "none",
+      "ha": "single",
+      "psa_restricted": true,
+      "secrets": {
+        "takes": "env"
+      },
+      "data_classes": [
+        "internal",
+        "pii"
+      ],
+      "licence": "Apache-2.0",
+      "notes": "MCP gateway as an OAuth resource server for any OIDC issuer (JWT, per-tool CEL rules, no token passthrough). Closed default config; the overlay supplies issuer, audience, clients, roles and routes, following the rules in its README. The required Secret is the session key. Proven by usecases/mcp-gateway.",
+      "curated": true,
+      "psa_level": "restricted",
+      "namespace": null,
+      "namespace_how": null,
+      "wiring": {
+        "service": "agentgateway",
+        "port": 3000,
+        "protocol": "http",
+        "label": "agentgateway",
+        "workload": {
+          "kind": "Deployment",
+          "name": "agentgateway",
+          "container": "agentgateway"
+        },
+        "secret": {
+          "name": "agentgateway-session",
+          "keys": [
+            "key"
+          ]
+        },
+        "placeholder_secrets": [],
+        "config": null,
+        "ingress": null,
+        "gpu_limit": false,
+        "hostpath": false,
+        "hostpath_volumes": [],
+        "secret_mounted": true,
+        "sizing": null,
+        "extra_ports": {}
+      }
+    },
+    {
       "path": "apps/networking/metallb",
       "name": "networking-metallb",
       "category": "networking",

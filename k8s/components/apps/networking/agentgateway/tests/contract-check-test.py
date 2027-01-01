@@ -83,8 +83,8 @@ CASES = [
     ("transformations", set_(["transformations"], {"request": {}}), None, "policy `transformations`"),
     ("backend-level mcpAuthorization", lambda c: route(c)["backends"][0].update(policies={"mcpAuthorization": {"rules": ["true"]}}), None, "policy `mcpAuthorization`"),
     # Upstream keys: a file from a Secret volume, on one target, to a host that keeps it private.
-    ("inline upstream key", key_({"key": "s3cret"}), None, "not exactly `key.value.file`"),
-    ("inline upstream key value", key_({"key": {"value": "s3cret"}}), None, "not exactly `key.value.file`"),
+    ("inline upstream key", key_({"key": "test-only"}), None, "not exactly `key.value.file`"),
+    ("inline upstream key value", key_({"key": {"value": "test-only"}}), None, "not exactly `key.value.file`"),
     ("upstream key from a CEL expression", key_({"key": {"expression": 'request.headers["authorization"]'}}), None, "not exactly `key.value.file`"),
     ("file key plus an expression", key_({"key": {"value": {"file": KEY_FILE}, "expression": "jwt.sub"}}), None, "not exactly `key.value.file`"),
     ("extra credentials list", key_({"key": {"value": {"file": KEY_FILE}}, "credentials": [{"location": {"header": {"name": "x-user"}}, "expression": "jwt.sub"}]}), None, "not exactly `key.value.file`"),
@@ -97,9 +97,9 @@ CASES = [
     ("route-level key", set_(["backendAuth"], FILE_KEY), None, "policy `backendAuth`"),
     ("backend-level key", lambda c: route(c)["backends"][0].update(policies={"backendAuth": FILE_KEY}), None, "policy `backendAuth`"),
     ("keyed target over plain http outside the cluster", lambda c: targets(c)[1]["mcp"].update(host="http://mcp.example.com/mcp"), None, "mcp host is not an https"),
-    ("key in the target URL's query", lambda c: targets(c)[0]["mcp"].update(host="https://mcp.example.com/mcp?api_key=s3cret"), None, "an inline key"),
-    ("key in the target URL's userinfo", lambda c: targets(c)[0]["mcp"].update(host="https://user:s3cret@mcp.example.com/mcp"), None, "an inline key"),
-    ("key set with a header modifier", set_(["requestHeaderModifier", "set"], {"authorization": "Bearer s3cret"}), None, "requestHeaderModifier field `set`"),
+    ("key in the target URL's query", lambda c: targets(c)[0]["mcp"].update(host="https://mcp.example.com/mcp?api_key=test-only"), None, "an inline key"),
+    ("key in the target URL's userinfo", lambda c: targets(c)[0]["mcp"].update(host="https://user:test-only@mcp.example.com/mcp"), None, "an inline key"),
+    ("key set with a header modifier", set_(["requestHeaderModifier", "set"], {"authorization": "Bearer test-only"}), None, "requestHeaderModifier field `set`"),
     # OpenAPI targets.
     ("openapi over plain http outside the cluster", lambda c: targets(c)[2]["openapi"].update(host="http://api.example.com"), None, "openapi host is not an https"),
     ("openapi by host, port and path", lambda c: targets(c)[2].update(openapi={"host": "api.example.com", "port": 80, "path": "/", "schema": {"file": "/schemas/api.json"}}), None, "openapi host is not an https"),

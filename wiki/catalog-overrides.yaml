@@ -230,7 +230,7 @@ components:
     wiring: {protocol: http}
   apps/search/searxng:
     stages: [crawl, walk]
-    capabilities: []
+    capabilities: [web-search]
     gpu_required: none
     ha: single
     psa_restricted: true

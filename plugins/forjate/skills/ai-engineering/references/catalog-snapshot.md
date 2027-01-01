@@ -2,7 +2,7 @@
 
 # Catalog snapshot for forjate:ai-engineering
 
-compiled_at: 2026-12-25
+compiled_at: 2027-01-01
 
 **This is a snapshot, not a rule.** It shows what `wiki/catalog.json` resolved for each capability on the date above. Ask by capability and property, read the catalog at run time, and expect these tables to change as the catalog grows: a capability with one option today may have two tomorrow, and a component listed here may be denied by a context pack. Name a component in a record only after resolving it; name it in prose only when it is the single option for the capability.
 
@@ -29,3 +29,23 @@ Single option today: `apps/ai-models/litellm`. Prose may name it.
 | Component | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `apps/ai-models/litellm` | crawl, walk, run | mvp | single | none | baseline | internal, pii, financial, health | MIT | One OpenAI-compatible endpoint in front of local and external models; routing, per-key spend, where egress policy is enforced. Provider API keys arrive as a Secret. |
+
+## `web-search`
+
+finds public web pages from a query; returns links and snippets.
+
+_asked by: ai-engineering, architecture_
+
+Single option today: `apps/search/searxng`. Prose may name it.
+
+| Component | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
+|---|---|---|---|---|---|---|---|---|
+| `apps/search/searxng` | crawl, walk | lab | single | none | restricted | internal | AGPL-3.0-or-later | Internal metasearch, JSON over HTTP without API keys. Queries go to public search engines, which can block the cluster's IP. No authentication, so keep it behind its network policy. The key arrives as `searxng-secret`. |
+
+## `web-browsing`
+
+opens a known web page, runs its JavaScript, reads it and can act on it.
+
+_asked by: ai-engineering, architecture_
+
+**No component today.** Say so in the record, keep the requirement explicit and raise the gap as an open question or a later-stage risk.

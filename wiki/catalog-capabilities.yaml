@@ -61,6 +61,13 @@ capabilities:
     summary: one OpenAI-compatible endpoint in front of local and external models; routing, budgets, egress policy
     asked_by: [ai-engineering]
 
+  web-search:
+    summary: finds public web pages from a query; returns links and snippets
+    asked_by: [ai-engineering, architecture]
+  web-browsing:
+    summary: opens a known web page, runs its JavaScript, reads it and can act on it
+    asked_by: [ai-engineering, architecture]
+
   # --- surfaces (forjate:ux) -------------------------------------------------
   chat-ui:
     summary: a human-facing chat surface over the gateway or an inference server

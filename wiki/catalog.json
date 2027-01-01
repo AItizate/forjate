@@ -67,6 +67,20 @@
         "ai-engineering"
       ]
     },
+    "web-search": {
+      "summary": "finds public web pages from a query; returns links and snippets",
+      "asked_by": [
+        "ai-engineering",
+        "architecture"
+      ]
+    },
+    "web-browsing": {
+      "summary": "opens a known web page, runs its JavaScript, reads it and can act on it",
+      "asked_by": [
+        "ai-engineering",
+        "architecture"
+      ]
+    },
     "chat-ui": {
       "summary": "a human-facing chat surface over the gateway or an inference server",
       "asked_by": [
@@ -5071,7 +5085,9 @@
         "crawl",
         "walk"
       ],
-      "capabilities": [],
+      "capabilities": [
+        "web-search"
+      ],
       "maturity": "lab",
       "gpu_required": "none",
       "ha": "single",

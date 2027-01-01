@@ -1,6 +1,6 @@
 # agentgateway (MCP gateway)
 
-[agentgateway](https://github.com/agentgateway/agentgateway) v1.8.1 (Rust, Apache-2.0, Linux
+[agentgateway](https://github.com/agentgateway/agentgateway) v1.9.0 (Rust, Apache-2.0, Linux
 Foundation Agentic AI Foundation) in standalone mode: one Deployment and one flat YAML config, no
 controller and no Gateway API CRDs. It puts MCP servers behind OAuth as a **resource server**:
 
@@ -67,8 +67,8 @@ pod does not start until the overlay supplies the session-key Secret.
    `origin` to `requestHeaderModifier.remove` (`csrf` has already checked it by then).
 4. **The session key**: Secret `agentgateway-session`, key `key`, 64 hex characters
    (`openssl rand -hex 32`), from the tenant's secret strategy. It encrypts the MCP session IDs;
-   without it they would show the upstream's session IDs and pod addresses. Sessions are not bound
-   to the token's subject, so the encryption is what keeps a session ID opaque.
+   without it they would show the upstream's session IDs and pod addresses. Since v1.9.0 a session
+   also belongs to the user who opened it: for any other user it does not exist.
 5. **NetworkPolicies** (see below) and **the MCP servers**.
 
 ### Rules that keep the door closed
@@ -148,7 +148,7 @@ name and prefix. Patch the Deployment to add the `secret` volume and its mount, 
   for a server that holds state per session. Neither mode isolates clients inside an upstream that
   shares one state between sessions (a single browser, for example): give each client its own
   instance.
-- **An upstream has 10 seconds to start answering by default** (v1.8.1; not in its schema docs).
+- **An upstream has 10 seconds to start answering by default** (v1.9.0; not in its schema docs).
   After that the client gets an HTTP 500, `failed to send message`, and the gateway logs
   `upstream call timeout`. For slow tools set `policies.timeout.backendRequestTimeout` on the
   route: above the upstream's own limit, so the client gets the upstream's error, and below the
@@ -209,5 +209,6 @@ and proves it on k3d.
   ([agentgateway#3708](https://github.com/agentgateway/agentgateway/issues/3708)).
 - **One replica.** A rollout drops open SSE streams; clients reconnect. Raise replicas (with a
   session key) if that matters.
-- **Releases.** agentgateway releases often and had 12 advisories in 2026, all fixed by v1.8.0.
+- **Releases.** agentgateway releases often and published 18 advisories in 2026, six of them fixed
+  only in v1.9.0 (2026-12-30). None lists v1.9.0 as affected (checked 2027-01-01).
   Watch <https://github.com/agentgateway/agentgateway/security/advisories> and bump the digest.

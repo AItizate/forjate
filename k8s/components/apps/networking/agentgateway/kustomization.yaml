@@ -6,7 +6,7 @@ kind: Kustomization
 # the protected resource metadata, authorizes per target and tool, and strips the client's
 # token before calling the upstream.
 #
-# Pinned on 2026-12-13: v1.8.1 by digest (latest release; every 2026 advisory is fixed by v1.8.0).
+# Pinned on 2027-01-01: v1.9.0 by digest (latest release; no published advisory lists it as affected).
 #
 # Closed by default: the shipped config has no listener. The overlay replaces config.yaml with
 # its own (configMapGenerator, behavior: replace) and adds everything else: namespace, exposure,

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Proves contract-check.sh fails closed: valid.yaml passes, and every mutation below, each a way
-agentgateway v1.8.1 accepts a config that would open a door, is rejected with the expected reason.
+agentgateway v1.9.0 accepts a config that would open a door, is rejected with the expected reason.
 CI (validate-kustomize.yml) runs it; by hand: python3 tests/contract-check-test.py. Needs PyYAML."""
 import copy
 import subprocess

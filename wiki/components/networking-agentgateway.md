@@ -7,7 +7,7 @@ compiled_at: '2027-01-01'
 category: networking
 consumed_by:
 - overlays/usecases-mcp-gateway-gateway
-source_hash: 9d5cd110239abeeb
+source_hash: fccee48dc3cb182f
 source_last_commit: '2027-01-01'
 summary: "agentgateway \u2014 MCP gateway that puts MCP servers behind OAuth, for\
   \ any OIDC issuer"
@@ -25,7 +25,7 @@ summary_source: derived
 > the protected resource metadata, authorizes per target and tool, and strips the client's
 > token before calling the upstream.
 >
-> Pinned on 2026-12-13: v1.8.1 by digest (latest release; every 2026 advisory is fixed by v1.8.0).
+> Pinned on 2027-01-01: v1.9.0 by digest (latest release; no published advisory lists it as affected).
 >
 > Closed by default: the shipped config has no listener. The overlay replaces config.yaml with
 > its own (configMapGenerator, behavior: replace) and adds everything else: namespace, exposure,
@@ -51,7 +51,7 @@ summary_source: derived
 
 ### Container images
 
-- `cr.agentgateway.dev/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695`
+- `cr.agentgateway.dev/agentgateway:v1.9.0@sha256:0901adf21d6f3826ecefb63724e1501704815eb7e60fd09e9382200624f10673`
 
 ### Generated ConfigMaps
 

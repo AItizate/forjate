@@ -3,7 +3,7 @@
 # hot-reloaded. SESSION_KEY encrypts the MCP session IDs handed to clients (64 hex characters,
 # e.g. `openssl rand -hex 32`); the overlay supplies Secret agentgateway-session, and the pod
 # does not start without it. Unencrypted IDs would show the upstream's session IDs and pod
-# addresses, and agentgateway does not bind a session to the token's subject.
+# addresses.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: agentgateway
-          image: cr.agentgateway.dev/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695
+          image: cr.agentgateway.dev/agentgateway:v1.9.0@sha256:0901adf21d6f3826ecefb63724e1501704815eb7e60fd09e9382200624f10673
           args:
             - -f
             - /config/config.yaml

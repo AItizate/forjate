@@ -72,3 +72,4 @@ Types: `compile`, `concept`, `lint`, `query`.
 ## [2026-11-28] compile | 2 page(s) changed — 5 base, 86 component, 19 overlay
 ## [2026-12-25] compile | 7 page(s) changed — 5 base, 88 component, 19 overlay
 ## [2026-12-31] compile | 2 page(s) changed — 5 base, 88 component, 19 overlay
+## [2027-01-01] compile | 6 page(s) changed — 5 base, 90 component, 19 overlay

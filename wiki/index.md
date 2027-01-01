@@ -1,7 +1,7 @@
 ---
 title: index
 kind: index
-compiled_at: '2026-12-25'
+compiled_at: '2027-01-01'
 ---
 
 # Forjate wiki — index
@@ -31,7 +31,7 @@ The foundation every tenant inherits.
 
 ## Components
 
-88 pages. Optional building blocks an overlay can activate.
+90 pages. Optional building blocks an overlay can activate.
 
 ### agents
 
@@ -171,6 +171,11 @@ The foundation every tenant inherits.
 ### rbac
 
 - [rbac](components/rbac.md) — declares `ClusterRole`, `ClusterRoleBinding`, `ServiceAccount` · used by 1
+
+### search
+
+- [search-searxng](components/search-searxng.md) — SearXNG — internal metasearch: GET /search?q=...&format=json for other pods · unused in this repo
+  - [search-searxng-network-policy](components/search-searxng-network-policy.md) — SearXNG network policy — applied on top of search/searxng via components: · unused in this repo
 
 ### security
 

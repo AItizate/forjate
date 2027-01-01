@@ -48,7 +48,11 @@ opens a known web page, runs its JavaScript, reads it and can act on it.
 
 _asked by: ai-engineering, architecture_
 
-**No component today.** Say so in the record, keep the requirement explicit and raise the gap as an open question or a later-stage risk.
+Single option today: `apps/search/obscura`. Prose may name it.
+
+| Component | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
+|---|---|---|---|---|---|---|---|---|
+| `apps/search/obscura` | crawl, walk | lab | single | none | restricted | internal | Apache-2.0 | Headless browser as an MCP server; an agent opens, reads and acts on web pages. One browser session per instance, so one instance per client. The token arrives as `obscura-secret`. Its tools carry no readOnlyHint. |
 
 ## `message-broker`
 

@@ -8,7 +8,7 @@ category: usecases
 parent: overlays/usecases-mcp-gateway
 consumed_by:
 - overlays/usecases-mcp-gateway
-source_hash: 7ef76078582a2477
+source_hash: db704ec5a671bea1
 source_last_commit: '2027-01-01'
 summary: 'The test Jobs (client.mjs): seed waits for the issuer and the gateway, verify
   proves the claims'

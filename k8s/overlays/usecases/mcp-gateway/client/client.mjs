@@ -139,17 +139,32 @@ async function ensureSecret(ns, name, value) {
   return value;
 }
 
-// The gateway's session key, and the keyed upstream's key for both the gateway and the probe.
+// The pod gets its IP once the Secret it mounts exists, and the NetworkPolicy controller admits it a
+// few seconds later. Its container still waits for the session key, so it starts with a network.
+async function waitForGatewayPod(ns) {
+  const token = readFileSync("/var/run/secrets/kubernetes.io/serviceaccount/token", "utf8").trim();
+  const api = `https://${process.env.KUBERNETES_SERVICE_HOST}:${process.env.KUBERNETES_SERVICE_PORT}/api/v1/namespaces/${ns}/pods?labelSelector=app.kubernetes.io/name%3Dagentgateway`;
+  for (let attempt = 1; attempt <= 90; attempt++) {
+    const res = await fetch(api, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) });
+    if (res.status !== 200) throw new Error(`listing pods answered ${res.status}`);
+    if ((await res.json()).items.some((pod) => pod.status.podIP)) return sleep(10000);
+    await sleep(2000);
+  }
+  throw new Error("the gateway's pod never got an IP");
+}
+
+// The keyed upstream's key for both the gateway and the probe, then the gateway's session key.
 async function ensureSecrets() {
   const ns = readFileSync("/var/run/secrets/kubernetes.io/serviceaccount/namespace", "utf8").trim();
-  await ensureSecret(ns, "agentgateway-session", randomBytes(32).toString("hex"));
   const key = await ensureSecret(ns, "probe-upstream-key", randomBytes(32).toString("hex"));
   await ensureSecret("mcp-upstream", "probe-upstream-key", key);
+  await waitForGatewayPod(ns);
+  await ensureSecret(ns, "agentgateway-session", randomBytes(32).toString("hex"));
 }
 
 async function seed() {
   // The gateway exits if it cannot load the JWKS at start, and it does not start without its session
-  // key: so the key is created only once the issuer answers.
+  // key: so that key is created last, once the issuer answers and the gateway's pod has a network.
   await waitFor("the issuer's JWKS", async () => {
     const jwks = await fetch(`${ISSUER}/jwks`, { signal: AbortSignal.timeout(3000) });
     if (jwks.status !== 200) throw new Error(`jwks answered ${jwks.status}`);

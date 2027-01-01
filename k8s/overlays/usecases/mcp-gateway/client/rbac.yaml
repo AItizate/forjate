@@ -1,6 +1,7 @@
 # The seed Job creates Secrets agentgateway-session (the gateway's session key) and
 # probe-upstream-key (the keyed upstream's key) at test time, so no key is ever committed. It may
-# create Secrets and read only those two (../probe/rbac.yaml: the same in mcp-upstream).
+# create Secrets and read only those two (../probe/rbac.yaml: the same in mcp-upstream), and list
+# the pods here, to see when the gateway's has an IP.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -19,6 +20,9 @@ rules:
     resources: ["secrets"]
     resourceNames: ["agentgateway-session", "probe-upstream-key"]
     verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

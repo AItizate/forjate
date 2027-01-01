@@ -62,7 +62,9 @@ pod does not start until the overlay supplies the session-key Secret.
    `csrf` policy, which rejects a state-changing request whose `Origin` or `Sec-Fetch-Site` is
    cross-site. Clients that send no `Origin` (CLIs, server-side connectors) pass; list browser
    origins you trust in `csrf.additionalOrigins`, and test it behind your ingress (a same-host
-   `Origin` is not guaranteed to match after TLS termination).
+   `Origin` is not guaranteed to match after TLS termination). The `Origin` header is still
+   passed on, and some MCP servers refuse the ones they do not know: with `additionalOrigins`, add
+   `origin` to `requestHeaderModifier.remove` (`csrf` has already checked it by then).
 4. **The session key**: Secret `agentgateway-session`, key `key`, 64 hex characters
    (`openssl rand -hex 32`), from the tenant's secret strategy. It encrypts the MCP session IDs;
    without it they would show the upstream's session IDs and pod addresses. Sessions are not bound
@@ -141,10 +143,13 @@ name and prefix. Patch the Deployment to add the `secret` volume and its mount, 
   for a server that holds state per session. Neither mode isolates clients inside an upstream that
   shares one state between sessions (a single browser, for example): give each client its own
   instance.
-- There is **no request timeout by default**: a stuck upstream holds the call until the client or
-  the ingress gives up. Set `policies.timeout.requestTimeout` on the route, above the slowest
-  legitimate call and below the ingress's own limit. It counts until the response headers, so it
-  does not cut an open stream; `responseIdleTimeout` bounds a stream that goes quiet.
+- **An upstream has 10 seconds to start answering by default** (v1.8.1; not in its schema docs).
+  After that the client gets an HTTP 500, `failed to send message`, and the gateway logs
+  `upstream call timeout`. For slow tools set `policies.timeout.backendRequestTimeout` on the
+  route: above the upstream's own limit, so the client gets the upstream's error, and below the
+  ingress's. `requestTimeout` can only shorten the call (HTTP 504), never extend it. Both stop
+  counting at the response headers, so they do not cut an open stream; `responseIdleTimeout`
+  bounds a stream that goes quiet.
 - `failureMode` is `failClosed` by default: one target that is down makes `initialize` fail for the
   whole route. Put servers that must not take each other down on separate routes.
 

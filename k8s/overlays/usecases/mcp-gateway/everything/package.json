@@ -1,0 +1,8 @@
+{
+  "name": "forjate-uc-mcp-everything",
+  "private": true,
+  "description": "MCP reference server (server-everything) in Streamable HTTP mode, the test upstream of the mcp-gateway use case",
+  "dependencies": {
+    "@modelcontextprotocol/server-everything": "2.4.1"
+  }
+}

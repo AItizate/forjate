@@ -1,0 +1,27 @@
+# The seed Job also puts the test upstream key here (Secret probe-upstream-key), so the probe can
+# tell it from any other credential. Same narrow shape as client/rbac.yaml.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcp-gateway-seed
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["probe-upstream-key"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-gateway-seed
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mcp-gateway-seed
+subjects:
+  - kind: ServiceAccount
+    name: mcp-gateway-seed
+    namespace: uc-mcp-gateway

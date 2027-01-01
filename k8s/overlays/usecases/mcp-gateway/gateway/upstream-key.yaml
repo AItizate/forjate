@@ -1,0 +1,19 @@
+# The key of the `keyed` target, as a file from a Secret (backendAuth.key.value.file in
+# config.yaml). The seed Job creates the Secret; the pod waits for it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentgateway
+spec:
+  template:
+    spec:
+      containers:
+        - name: agentgateway
+          volumeMounts:
+            - name: probe-upstream-key
+              mountPath: /secrets/probe
+              readOnly: true
+      volumes:
+        - name: probe-upstream-key
+          secret:
+            secretName: probe-upstream-key

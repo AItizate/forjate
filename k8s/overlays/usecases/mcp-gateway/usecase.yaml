@@ -1,0 +1,36 @@
+# Contract for the mcp-gateway ephemeral use-case environment.
+# Schema: scripts/ephemeral/usecase.schema.json
+# Design: docs/ephemeral-use-cases.md · what it proves: README.md
+apiVersion: forjate.io/v0
+kind: UseCase
+metadata:
+  name: mcp-gateway
+  description: An MCP server behind agentgateway with JWT auth from a throwaway issuer, per-tool rules and NetworkPolicies that leave the gateway as the only way in.
+spec:
+  # Two namespaces, NetworkPolicies that select them by name and a Role for the seed: its own
+  # cluster.
+  isolation: dedicated
+  ttl: 1h
+
+  components:
+    - apps/networking/agentgateway
+
+  jobs:
+    seed:
+      name: mcp-gateway-seed
+      timeout: 300
+    verify:
+      name: mcp-gateway-verify
+      timeout: 300
+
+  # server-everything 2.4.1 from a lockfile; the overlay pins mcp-everything:dev.
+  build:
+    - image: mcp-everything
+      context: everything
+
+  outputs:
+    endpoints:
+      - name: gateway
+        service: agentgateway
+        port: 3000
+        protocol: http

@@ -1,0 +1,13 @@
+# The gateway port only: admin (localhost:15000), stats (15020) and readiness (15021) stay
+# off the Service.
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentgateway
+spec:
+  selector:
+    app.kubernetes.io/name: agentgateway
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http

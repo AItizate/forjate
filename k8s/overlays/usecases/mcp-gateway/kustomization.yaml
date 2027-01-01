@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The end-to-end proof of networking/agentgateway: the component in front of one MCP server
+# (server-everything), with a throwaway token issuer and the NetworkPolicies a tenant copies.
+#
+# No `namespace:` here: each part sets its own (uc-mcp-gateway, mcp-upstream).
+# No ../../../base either: nothing here uses Traefik, cert-manager or MinIO. Exposure (an
+# ingress host, TLS, an Origin check) is the tenant's; the Jobs call the gateway's Service.
+
+resources:
+  - namespaces.yaml
+  - gateway
+  - issuer
+  - everything
+  - probe
+  - client
+  - networkpolicies.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/managed-by: kustomize
+      app.kubernetes.io/overlay: mcp-gateway

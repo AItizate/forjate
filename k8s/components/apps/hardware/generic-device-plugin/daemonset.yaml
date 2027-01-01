@@ -1,0 +1,65 @@
+# Advertises /dev/dri/renderD128 as devic.es/dri, so a pod reaches the GPU
+# without `privileged`. `count` is how many pods may share the device: slots
+# are repeated permissions, they do not partition memory or performance.
+# Overlays patch `args` for other devices and add nodeSelector/tolerations.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: generic-device-plugin
+spec:
+  selector:
+    matchLabels:
+      app: generic-device-plugin
+  template:
+    metadata:
+      labels:
+        app: generic-device-plugin
+    spec:
+      automountServiceAccountToken: false
+      priorityClassName: system-node-critical
+      securityContext:
+        # On hosts where containerd stacks AppArmor labels (Ubuntu 26.04 with
+        # k3s), the RuntimeDefault profile denies the Go runtime's signals.
+        # Overlays on other hosts may patch this back.
+        appArmorProfile:
+          type: Unconfined
+      containers:
+        - name: generic-device-plugin
+          image: squat/generic-device-plugin:0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598
+          args:
+            - --device
+            - |
+              name: dri
+              groups:
+                - count: 4
+                  paths:
+                    - path: /dev/dri/renderD128
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: device-plugin
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: dev
+              mountPath: /dev
+      volumes:
+        - name: device-plugin
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+        - name: dev
+          hostPath:
+            path: /dev

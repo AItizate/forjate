@@ -52,7 +52,7 @@ poetry run python ${CLAUDE_PLUGIN_ROOT}/scripts/builder/validate.py <usecase-dir
 | `eval_dimensions` | list `<dimension>: <how measured>` you contribute (`groundedness`, `policy-adherence`, `correctness`) |
 | `estimated_cost_per_1k_requests_usd` | number |
 
-Plus the governance settings below. `choice` lists what you resolved for the capabilities `inference` and `llm-gateway` for the stage. Nothing else; stores belong to data-store.
+Plus the governance settings below. `choice` lists what you resolved for the capabilities `inference` and `llm-gateway` for the stage, plus `web-search` (find pages) and `web-browsing` (open, read and act on them) only when the agent has a tool that needs them. Nothing else; stores belong to data-store.
 
 ## Governance posture
 

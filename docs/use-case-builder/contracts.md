@@ -32,6 +32,8 @@ A capability is a need, not a product category. "Postgres with a TTL column can 
 | `coordination` | architecture | | | leader election, locks, shared configuration |
 | `inference` | ai-engineering | yes | `inference` | serves a model in the cluster; zero egress |
 | `llm-gateway` | ai-engineering | | | one endpoint in front of local and external models; routing, budgets, egress policy |
+| `web-search` | ai-engineering, architecture | | | finds public web pages from a query |
+| `web-browsing` | ai-engineering, architecture | | | opens a web page, reads it and can act on it |
 | `chat-ui` | ux | | | a human-facing chat surface |
 | `feedback` | ux | | | in-product feedback capture |
 | `message-broker` | architecture, data-pipeline | yes | `broker` | decouples workloads, fans out events |

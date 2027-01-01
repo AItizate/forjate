@@ -1,0 +1,106 @@
+# One pod runs llama-swap and every model server as child processes.
+# Needs a Secret `llama-swap-secret` with the key LLAMA_SWAP_API_KEY.
+# The overlay adds the GPU: a device-plugin resource, and access for UID/GID
+# 10001 to the render node (device_ownership_from_security_context in
+# containerd, or supplementalGroups with the node's render GID).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-swap
+spec:
+  replicas: 1
+  # Two pods would load the models twice into the same memory.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: llama-swap
+  template:
+    metadata:
+      labels:
+        app: llama-swap
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+        # On hosts where containerd stacks AppArmor labels (Ubuntu 26.04 with
+        # k3s), the RuntimeDefault profile denies signal and ptrace toward the
+        # stacked label, so llama-swap cannot stop its child servers and model
+        # swaps hang. Overlays on other hosts may patch this back.
+        appArmorProfile:
+          type: Unconfined
+      containers:
+        - name: llama-swap
+          image: ghcr.io/mostlygeek/llama-swap:unified-vulkan-286@sha256:1b678be7f91033026c81a34f1a212b864133ab0beeeffc943ead800b99be1223
+          env:
+            # A reload overlaps old and new model processes in memory.
+            - name: LLAMA_SWAP_WATCH_CONFIG
+              value: "false"
+            - name: HOME
+              value: /cache
+            - name: XDG_CACHE_HOME
+              value: /cache
+            - name: LLAMA_SWAP_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: llama-swap-secret
+                  key: LLAMA_SWAP_API_KEY
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: "1"
+              memory: 4Gi
+            limits:
+              memory: 16Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          # /health answers as soon as llama-swap is up. It does not wait for a
+          # model, so a slow load never restarts the pod.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          volumeMounts:
+            - name: config
+              mountPath: /etc/llama-swap/config
+              readOnly: true
+            - name: models
+              mountPath: /models
+              readOnly: true
+            - name: cache
+              mountPath: /cache
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: llama-swap-config
+        - name: models
+          persistentVolumeClaim:
+            claimName: pvc-llama-swap
+        - name: cache
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi

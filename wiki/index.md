@@ -1,7 +1,7 @@
 ---
 title: index
 kind: index
-compiled_at: '2026-12-13'
+compiled_at: '2027-01-01'
 ---
 
 # Forjate wiki — index
@@ -31,7 +31,7 @@ The foundation every tenant inherits.
 
 ## Components
 
-87 pages. Optional building blocks an overlay can activate.
+91 pages. Optional building blocks an overlay can activate.
 
 ### agents
 
@@ -41,6 +41,7 @@ The foundation every tenant inherits.
 
 - [ai-models-litellm](components/ai-models-litellm.md) — deploys `ghcr.io/berriai/litellm:main-stable` · used by 5
   - [ai-models-litellm-postgres](components/ai-models-litellm-postgres.md) — composes `postgres` · used by 2
+- [ai-models-llama-swap](components/ai-models-llama-swap.md) — deploys `ghcr.io/mostlygeek/llama-swap:unified-vulkan-286@sha256:1b678be7f91033026c81a34f1a212b864133ab0beeeffc943ead800b99be1223` · unused in this repo
 - [ai-models-ollama](components/ai-models-ollama.md) — deploys `ollama/ollama:latest` · used by 4
 - [ai-models-open-webui](components/ai-models-open-webui.md) — deploys `ghcr.io/open-webui/open-webui:main` · used by 1
 - [ai-models-vllm](components/ai-models-vllm.md) — deploys `vllm/vllm-openai:latest` · used by 2
@@ -108,6 +109,10 @@ The foundation every tenant inherits.
 
 - [document-processing-docling](components/document-processing-docling.md) — deploys `ghcr.io/docling-project/docling-serve-cpu:latest` · used by 1
 
+### hardware
+
+- [hardware-generic-device-plugin](components/hardware-generic-device-plugin.md) — deploys `squat/generic-device-plugin:0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598` · unused in this repo
+
 ### home-automation
 
   - [home-automation-esphome](components/home-automation-esphome.md) — deploys `esphome/esphome:latest` · used by 1
@@ -167,6 +172,11 @@ The foundation every tenant inherits.
 ### rbac
 
 - [rbac](components/rbac.md) — declares `ClusterRole`, `ClusterRoleBinding`, `ServiceAccount` · used by 1
+
+### search
+
+- [search-obscura](components/search-obscura.md) — deploys `docker.io/h4ckf0r0day/obscura:0.3.0@sha256:8c6e2fb1af6cf9f87285b84ee2f4d1205e922dc27b5eb81d454136046a326cdd` · unused in this repo
+  - [search-obscura-network-policy](components/search-obscura-network-policy.md) — Optional NetworkPolicy for Obscura: labelled clients in, DNS and public IPv4 out · unused in this repo
 
 ### security
 

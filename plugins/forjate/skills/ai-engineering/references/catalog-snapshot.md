@@ -2,7 +2,7 @@
 
 # Catalog snapshot for forjate:ai-engineering
 
-compiled_at: 2026-10-29
+compiled_at: 2027-01-01
 
 **This is a snapshot, not a rule.** It shows what `wiki/catalog.json` resolved for each capability on the date above. Ask by capability and property, read the catalog at run time, and expect these tables to change as the catalog grows: a capability with one option today may have two tomorrow, and a component listed here may be denied by a context pack. Name a component in a record only after resolving it; name it in prose only when it is the single option for the capability.
 
@@ -14,6 +14,7 @@ _asked by: ai-engineering · exclusive: one per stage · setting `inference`_
 
 | Component | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
 |---|---|---|---|---|---|---|---|---|
+| `apps/ai-models/llama-swap` | crawl, walk | lab | single | optional | restricted | internal, pii, financial, health | MIT | Several local models (chat, vision, transcription, decisions) behind one endpoint, loaded on demand within a declared memory budget. The API key arrives as `llama-swap-secret`. Each model has its own licence. |
 | `apps/ai-models/ollama` | crawl, walk | mvp | single | optional | baseline | internal, pii, financial, health | MIT | Zero-egress inference. CPU is fine for Crawl latency; a GPU node from Walk. Each model has its own licence. |
 | `apps/ai-models/vllm` | walk, run | lab | single | required | baseline | internal, pii, financial, health | Apache-2.0 | The production-shaped local inference server; concurrency and pinned model versions. Model licence separate. |
 
@@ -28,3 +29,23 @@ Single option today: `apps/ai-models/litellm`. Prose may name it.
 | Component | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `apps/ai-models/litellm` | crawl, walk, run | mvp | single | none | baseline | internal, pii, financial, health | MIT | One OpenAI-compatible endpoint in front of local and external models; routing, per-key spend, where egress policy is enforced. Provider API keys arrive as a Secret. |
+
+## `web-search`
+
+finds public web pages from a query; returns links and snippets.
+
+_asked by: ai-engineering, architecture_
+
+**No component today.** Say so in the record, keep the requirement explicit and raise the gap as an open question or a later-stage risk.
+
+## `web-browsing`
+
+opens a known web page, runs its JavaScript, reads it and can act on it.
+
+_asked by: ai-engineering, architecture_
+
+Single option today: `apps/search/obscura`. Prose may name it.
+
+| Component | Stages | Maturity | HA | GPU | PSA level | Data classes | Licence | Notes |
+|---|---|---|---|---|---|---|---|---|
+| `apps/search/obscura` | crawl, walk | lab | single | none | restricted | internal | Apache-2.0 | Headless browser as an MCP server; an agent opens, reads and acts on web pages. One browser session per instance, so one instance per client. The token arrives as `obscura-secret`. Its tools carry no readOnlyHint. |

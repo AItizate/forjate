@@ -2,7 +2,7 @@
 
 > [Hermes Agent](https://github.com/NousResearch/hermes-agent) (Nous Research) running in the cluster, talking to a local OpenAI-compatible model server. Every capability beyond chat is opt-in and least-privilege.
 
-**Status: work in progress on `feat/agents/hermes`.** Sections marked _unverified_ were not exercised yet. Everything below was checked against the image pinned in `deployment.yaml` (v1.1.2); the project website documents keys an image may not implement, so the image's own code is the reference. Line numbers in the sections below are from the previous pin (v2026.9.24); the behaviour they describe was re-tested on v1.1.2 where the text says so.
+**Status:** in use behind Telegram for light tasks. What was exercised and what was not is listed in "Verified and not verified". Everything below was checked against the image pinned in `deployment.yaml` (v1.1.2); the project website documents keys an image may not implement, so the image's own code is the reference. Line numbers in the sections below are from the previous pin (v2026.9.24); the behaviour they describe was re-tested on v1.1.2 where the text says so.
 
 ## What the base ships
 
@@ -29,6 +29,7 @@ Chat with it through `kubectl exec -it deploy/hermes -- hermes`. Without a messa
 | Model | `model-name` (placeholder) | The model name your server answers to. A stable alias on the server means changing the model behind it does not touch Hermes. |
 | Endpoint | `http://inference:8000/v1` (placeholder) | Any OpenAI-compatible server. `provider: custom` is the only provider that honours another `base_url` (`openai` calls api.openai.com whatever you set). |
 | Context | `model.context_length: 65536` | Hermes refuses models under 64k tokens. |
+| Reasoning | `agent.reasoning_effort` (not set here) | The default of Hermes is `medium`. Some chat templates refuse it with a 400; set a level your model accepts. |
 | Timeout | `providers.custom.request_timeout_seconds: 300` | A model reload can take over a minute. |
 
 ## Using it
@@ -125,6 +126,9 @@ Each is a config fragment plus a Secret and, if needed, an egress NetworkPolicy.
 |---|---|---|
 | Messaging (Telegram) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USERS` | Long polling: outbound only, no inbound port. Without the allowlist everyone is denied. To ignore groups set `telegram.allowed_chats` to an ID that matches no chat and leave `guest_mode` off. Set `HERMES_TELEGRAM_DISABLE_FALLBACK_IPS=1`, or the gateway also queries two public DNS-over-HTTPS resolvers and tries fixed Telegram IPs. |
 | Home Assistant | a read-only MCP server's own credential | MCP server under `mcp_servers` with `tools.include` limited to read tools. Not the built-in toolset (see above). |
+| Speech | the key of the speech server, if it has one | Speech to text: `stt.enabled: true`, `stt.provider: openai` and `stt.openai.base_url` plus `model`. Text to speech: the same keys under `tts`, and `agent.disabled_toolsets` repeated without `tts` (a fragment replaces the whole list). `openai` here is the client for any compatible server and honours `base_url`. Always set `tts.provider`: the default, `edge`, is a cloud service. |
+| MCP servers | a token, or `auth: oauth` with a device login by a person | `mcp_servers.<name>` with `tools.include`. With few tools set `tools.tool_search.enabled: "off"`: by default the model sees optional tools by name and description only, without their parameters, and a local model guessed the arguments. |
+| Several models | none | `providers.<name>` with `base_url`, `api_key`, `discover_models: false` and a `models` map (`context_length` for each), and `model.provider: <name>`. `/model` then lists those models. The choice belongs to one chat and survives a restart; `/model reset` goes back to the default. A name typed by hand is not limited to the list. Repeat `request_timeout_seconds` there: it is set per provider. |
 | Kubernetes read | none | The `readonly-rbac` piece. A Kubernetes MCP server in read-only mode, or none. |
 | E-mail | `EMAIL_ADDRESS`, `EMAIL_PASSWORD`, `EMAIL_IMAP_HOST`, `EMAIL_SMTP_HOST` (+ ports and security), `EMAIL_ALLOWED_USERS` | Toolset `hermes-email`. See the threat model: do not put it in the same instance as the others. |
 
@@ -145,7 +149,7 @@ Limits, stated plainly:
 - The e-mail instance can still be steered into writing a misleading text to its owner. That is social engineering, not execution.
 - Do not set provider keys other than the local model's: the auxiliary tasks (summaries, vision) default to `provider: auto` and would use any other key they find.
 - **Accepted risk, left open:** remote images and link previews leave through Telegram, not through the pod. See the next section.
-- The `tool_search`, `tool_describe` and `tool_call` bridge tools are always present. They cannot run a tool of a disabled toolset (see below).
+- The `tool_search`, `tool_describe` and `tool_call` bridge tools are present unless `tools.tool_search.enabled` is `"off"`. They cannot run a tool of a disabled toolset (see below).
 
 ## Accepted risk: remote images and link previews
 
@@ -185,12 +189,21 @@ Verified on k3d (v1.35, NetworkPolicy by k3s) with the pinned image:
 - With `readonly-rbac`: `get pods` yes; `get secrets`, `delete pods` and `create pods/exec` no.
 - With `network-policy`, a server in another namespace through the documented patch and fragment (the placeholders replaced): the chat request reaches the server, with the `Bearer` key, over `.svc` DNS; egress to the internet and to another pod of the inference namespace is blocked.
 
+Verified on a k3s cluster in real use, on v1.1.2:
+
+- Chat over the real Telegram (direct messages), against a llama-swap server in another namespace.
+- Voice notes in and spoken replies out, through an OpenAI-compatible speech server in the cluster.
+- A remote MCP server with device login and read-only tools: web search and page reading.
+- `/model` between three models, with a web search on the two larger ones, and back to the default. A model load of 40 to 75 s fits in the 300 s timeout.
+
 Not verified:
 
-- A round trip against a real model server, and a model reload longer than 120 s.
+- Long or heavy tasks: long agent runs, and very long conversations on the larger models. A model reload longer than 75 s.
+- A clean stop on a host where AppArmor blocks signals (see "Why the entrypoint is wrapped"): there it ends in `SIGKILL`.
+- Telegram groups (`allowed_chats`, `guest_mode`) against the real service; only against a fake Bot API.
 - Who may run `/memory approve`.
 - The MCP trust gate and `approvals.tools` on v1.1.2 in a gateway session: the test did not conclude (the fake model's MCP calls never reached the server or returned a result). The code of the gate exists in the image (`tools/mcp/policy.py`).
-- The Telegram, Home Assistant, Kubernetes MCP and e-mail layers.
+- The Home Assistant, Kubernetes MCP and e-mail layers.
 - Whether `session_search` and `todo` should appear as tools (they do not, in the base).
 
 ### Why the entrypoint is wrapped in `sh -c`

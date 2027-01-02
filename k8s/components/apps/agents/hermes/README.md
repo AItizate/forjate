@@ -19,6 +19,8 @@
 
 Chat with it through `kubectl exec -it deploy/hermes -- hermes`. Without a messaging layer there is no other way in.
 
+**The root of the volume must belong to UID 10000 for that command.** The CLI of v1.1.2 refuses to connect to the gateway otherwise (`unsafe_control_path (/opt/data is owned by uid 0 ...)`). Provisioners that hand out a host directory (local-path, for one) leave it as `root`, mode 0777, and `fsGroup` does not change that. The gateway itself and the messaging layers work either way. To use the CLI, run `chown 10000:10000` and `chmod 700` on the volume's directory once, as root, from the node; no restart is needed.
+
 ## Contract
 
 | What | Name | Notes |
@@ -196,6 +198,8 @@ Not verified:
 The image's init (s6-overlay) only starts as PID 1 and wants `/run` owned by its user, which an `emptyDir` is not, so it exits with "`/run` belongs to uid 0". With `sh` as PID 1 the entrypoint takes its documented fallback path: the bootstrap hook, then the gateway directly. There is no s6 supervision: Kubernetes restarts the pod instead.
 
 That `sh` forwards `SIGTERM`/`SIGINT` to the gateway with a `trap` and waits for it to finish. After a signal the pod exits 143 (128 + 15), not the gateway's own code; without a signal it returns the gateway's code. A PID 1 without a handler ignores `SIGTERM`, so without the trap every pod deletion waited the whole grace period, ended in `SIGKILL` (exit 137) and the next start logged "Previous gateway life ... exited UNCLEANLY". `terminationGracePeriodSeconds: 70` is the budget the image itself computes for its stop path (`max(60, cron drain 30 + reserve 10 + headroom 30)`); an idle gateway stops in a few seconds. The entrypoint is still not PID 1, so the fallback above is unchanged.
+
+**Known limit: hosts where AppArmor blocks signals inside the pod.** On hosts where containerd stacks AppArmor labels (seen on Ubuntu 26.04 with k3s), the default profile denies a signal from one process of the container to another. The trap then cannot reach the gateway: every stop takes the full 70 s, ends in `SIGKILL`, and the next start logs "exited UNCLEANLY" and checks `state.db`. To find out, run `kubectl exec deploy/hermes -- sh -c 'sleep 30 & kill -TERM $!'`: "Permission denied" means the host is affected (`kill -0` succeeds even there, so it proves nothing). The `llama-swap` component has the same problem and sets `appArmorProfile: {type: Unconfined}` in the pod's `securityContext`. This component does not, because Pod Security `baseline` and `restricted` refuse that value. An overlay on such a host can add it if its namespace allows it; that patch was not tested with Hermes.
 
 ## Upgrading
 

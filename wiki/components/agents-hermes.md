@@ -3,11 +3,11 @@ title: agents-hermes
 kind: component
 sources:
 - k8s/components/apps/agents/hermes
-compiled_at: '2027-01-01'
+compiled_at: '2027-01-02'
 category: agents
 consumed_by:
 - overlays/usecases-hermes-llama-swap-agent
-source_hash: 08ee0f5bf32dbf73
+source_hash: 6a0259905e363759
 source_last_commit: '2027-01-01'
 summary: deploys `&image`
 summary_source: derived

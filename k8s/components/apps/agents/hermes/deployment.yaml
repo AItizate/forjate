@@ -1,0 +1,161 @@
+# One Hermes gateway. Needs a Secret `hermes-llm` with the key
+# HERMES_MODEL_API_KEY (the key of the inference server). Layers add env vars
+# from their own Secrets through patches in the overlay.
+#
+# Never run two replicas on the same /opt/data: they corrupt state.db.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hermes
+  labels:
+    app: hermes
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: hermes
+  template:
+    metadata:
+      labels:
+        app: hermes
+    spec:
+      serviceAccountName: hermes
+      automountServiceAccountToken: false
+      # The gateway drains cron work (30 s + 10 s reserve) before it stops, and the
+      # image sizes its own stop budget as max(60, that + 30 s) = 70 s
+      # (gateway/restart.py, resolve_systemd_timeout_stop_sec). An idle gateway
+      # stops in a few seconds; this is only the ceiling before SIGKILL.
+      terminationGracePeriodSeconds: 70
+      securityContext:
+        runAsNonRoot: true
+        # The UID of the image's own `hermes` user. The image refuses to start
+        # as any other non-root UID.
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Hermes reads one config.yaml. Merge every fragment of the ConfigMap, in
+        # file-name order, into it. Dicts are merged, lists are replaced. Edits
+        # made with `hermes config set` do not survive a restart: git is the source.
+        - name: merge-config
+          image: &image docker.io/nousresearch/hermes-agent@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312 # v1.1.2
+          command:
+            - /opt/hermes/.venv/bin/python
+            - -c
+            - |
+              import glob, yaml
+              def merge(a, b):
+                  for k, v in b.items():
+                      a[k] = merge(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) else v
+                  return a
+              cfg = {}
+              for f in sorted(glob.glob('/etc/hermes/config.d/*.yaml')):
+                  cfg = merge(cfg, yaml.safe_load(open(f)) or {})
+              with open('/opt/data/config.yaml', 'w') as out:
+                  yaml.safe_dump(cfg, out, sort_keys=False)
+          securityContext: &container-security
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/hermes/config.d
+              readOnly: true
+            - name: data
+              mountPath: /opt/data
+      containers:
+        - name: hermes
+          image: *image
+          # The image's own init, s6-overlay, needs a /run owned by its user, which
+          # an emptyDir is not, and it only starts as PID 1. With `sh` as PID 1 the
+          # entrypoint takes its documented fallback: the bootstrap hook, then the
+          # gateway directly. Kubernetes restarts it instead of s6.
+          #
+          # A PID 1 without a handler ignores SIGTERM, so a bare `sh -c` made every
+          # pod deletion wait the whole grace period and end in SIGKILL (the next
+          # start logged "exited UNCLEANLY"). The trap forwards the signal to the
+          # gateway, and the second `wait` holds the pod until it has really
+          # stopped. The exit code after a SIGTERM is 143 (128 + 15), the one the
+          # first `wait` returned, not the gateway's own; without a signal it is
+          # the gateway's. The entrypoint still is not PID 1, so the s6 fallback
+          # above is unchanged.
+          command:
+            - sh
+            - -c
+            - |
+              /opt/hermes/docker/entrypoint-dispatch.sh gateway run &
+              pid=$!
+              trap 'kill -TERM "$pid" 2>/dev/null' TERM INT
+              wait "$pid"
+              rc=$?
+              trap - TERM INT
+              wait "$pid" 2>/dev/null
+              exit "$rc"
+          env:
+            # The health endpoint, on the loopback only: no port is reachable
+            # from the network and no Service exists.
+            - name: API_SERVER_ENABLED
+              value: "true"
+            - name: HERMES_MODEL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: hermes-llm
+                  key: HERMES_MODEL_API_KEY
+          securityContext: *container-security
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+          startupProbe: &probe
+            exec:
+              command:
+                - /opt/hermes/.venv/bin/python
+                - -c
+                - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8642/health', timeout=3)
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            <<: *probe
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            <<: *probe
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          volumeMounts:
+            - name: data
+              mountPath: /opt/data
+            # The bootstrap hook creates /run/s6 in it.
+            - name: run
+              mountPath: /run
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: hermes-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: hermes-data
+        - name: run
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi

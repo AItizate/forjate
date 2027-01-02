@@ -1,0 +1,33 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hermes-base
+spec:
+  podSelector:
+    matchLabels:
+      app: hermes
+  policyTypes:
+    - Ingress
+    - Egress
+  # No ingress rule: nothing can reach the pod.
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # The inference server: a placeholder peer (pods labelled `app: inference`, port
+    # 8000, in this namespace). The overlay replaces this whole rule with its own
+    # (README, "Point it at your inference server"); nothing else is reachable.
+    - to:
+        - podSelector:
+            matchLabels:
+              app: inference
+      ports:
+        - port: 8000
+          protocol: TCP

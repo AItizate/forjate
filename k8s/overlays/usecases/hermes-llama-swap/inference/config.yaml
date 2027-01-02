@@ -1,0 +1,15 @@
+healthCheckTimeout: 600
+captureBuffer: 0
+
+apiKeys:
+  - "${env.LLAMA_SWAP_API_KEY}"
+
+models:
+  principal:
+    cmd: |
+      llama-server
+      --host 127.0.0.1
+      --port ${PORT}
+      --model /models/model.gguf
+      --ctx-size 65536
+    ttl: 900

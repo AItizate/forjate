@@ -3,8 +3,10 @@ title: ai-models-llama-swap
 kind: component
 sources:
 - k8s/components/apps/ai-models/llama-swap
-compiled_at: '2026-12-31'
+compiled_at: '2027-01-01'
 category: ai-models
+consumed_by:
+- overlays/usecases-hermes-llama-swap-inference
 source_hash: eb817040e403293d
 source_last_commit: '2026-12-31'
 summary: deploys `ghcr.io/mostlygeek/llama-swap:unified-vulkan-286@sha256:1b678be7f91033026c81a34f1a212b864133ab0beeeffc943ead800b99be1223`
@@ -37,7 +39,7 @@ summary_source: derived
 
 ### Consumed by
 
-_No overlay in this repo references this component._
+- [overlays/usecases-hermes-llama-swap-inference](../overlays/usecases-hermes-llama-swap-inference.md)
 
 <!-- END DECLARED -->
 

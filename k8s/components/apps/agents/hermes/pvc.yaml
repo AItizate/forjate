@@ -1,0 +1,12 @@
+# Sessions, memories and state.db (SQLite, WAL). Use a block-storage class: WAL
+# is unsafe on NFS and some network filesystems.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hermes-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi

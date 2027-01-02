@@ -1,0 +1,13 @@
+# The agent runs under `restricted`. The model server cannot: its GPU setup needs an
+# AppArmor profile the restricted profile refuses, so it gets its own namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hermes
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llama-swap

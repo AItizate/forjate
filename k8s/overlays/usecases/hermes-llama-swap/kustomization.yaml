@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Hermes talking to a private model server (llama-swap) in its own namespace. It shows where
+# the values that leave the agent/hermes component go. Nothing here runs in CI beyond
+# `kustomize build` and kubeconform: it has no usecase.yaml, so no cluster is started.
+#
+# No `namespace:` here: each part sets its own.
+resources:
+  - namespaces.yaml
+  - inference
+  - agent
+
+labels:
+  - pairs:
+      app.kubernetes.io/managed-by: kustomize
+      app.kubernetes.io/overlay: hermes-llama-swap

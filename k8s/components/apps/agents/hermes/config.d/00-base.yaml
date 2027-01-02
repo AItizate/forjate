@@ -1,0 +1,73 @@
+# Base configuration. Safe by default: the agent can only talk to the model.
+# Layers add their own fragment (10-*.yaml, 20-*.yaml ...) to the same
+# ConfigMap; fragments are deep-merged in file-name order (lists are replaced).
+model:
+  # `custom` is Hermes' provider for any OpenAI-compatible endpoint. `openai` would
+  # ignore base_url and call api.openai.com, so `custom` is the one that takes your
+  # own server.
+  provider: custom
+  # Placeholders: the overlay replaces all three (README, "Point it at your inference server").
+  default: model-name
+  base_url: http://inference:8000/v1
+  api_key: ${HERMES_MODEL_API_KEY}
+  # Hermes refuses models with less than 64k tokens of context.
+  context_length: 65536
+
+# A reload of a large model can take over a minute.
+providers:
+  custom:
+    request_timeout_seconds: 300
+
+approvals:
+  # Ask a human before a dangerous terminal command; no answer means no. These
+  # keys gate commands only. They do not gate other tools (see the README).
+  mode: manual
+  timeout: 300
+  unattended_mode: deny
+  cron_mode: deny
+  single_query_mode: deny
+
+# Writes to MEMORY.md / USER.md and to skills wait in a queue under
+# /opt/data/pending until a person runs `/memory approve <id>` (or
+# `/skills approve <id>`). Writes of an external memory provider are not covered.
+memory:
+  write_approval: true
+skills:
+  write_approval: true
+
+# A stranger who writes to the bot gets no pairing code and no reply.
+unauthorized_dm_behavior: ignore
+
+# Nothing leaves the pod on its own account.
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false
+updates:
+  check: false
+security:
+  # No pip/uv install at runtime: the image is the whole code base.
+  allow_lazy_installs: false
+# Speech-to-text would install and download a model, or call a cloud, unless a
+# layer points it at an endpoint.
+stt:
+  enabled: false
+
+agent:
+  # Nothing that executes code, touches the filesystem or reaches the web.
+  disabled_toolsets:
+    - terminal
+    - file
+    - code_execution
+    - browser
+    - computer_use
+    - web
+    - cronjob
+    - delegation
+    - skills
+    - image_gen
+    - tts
+    - connections
+    - x_search
+    # Changes the house. Turn on only with a read-only MCP server instead.
+    - homeassistant
